@@ -1,0 +1,26 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const connectDB = require('./config/db');
+const projectRoutes = require('./routes/projectRoutes');
+const authRoutes = require('./routes/authRoutes');
+
+const app = express();
+
+// 1. Establish Middlewares
+app.use(cors()); // Enables cross-origin requests from our React app port
+app.use(express.json()); // Parses incoming request bodies to JSON objects
+
+// 2. Link Database Connect
+connectDB();
+
+// 3. Mount API Endpoint Routes
+app.use('/api/project', projectRoutes);
+app.use('/api/project', projectRoutes);
+app.use('/api/auth', authRoutes);
+
+// 4. Start Server Listener Engine
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`📡 Backend Server listening actively on http://localhost:${PORT}`);
+});

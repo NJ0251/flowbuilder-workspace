@@ -1,71 +1,11 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #3B82F6;
-  --color-secondary: #8B5CF6;
-  --color-accent: #F97316;
-  --color-dark: #0F172A;
   --font-sans: "Plus Jakarta Sans", sans-serif;
 }
 
-body {
-  margin: 0;
-  padding: 0;
-  background-color: #F8FAFC;
-  overflow-x: hidden;
-  font-family: "Plus Jakarta Sans", sans-serif;
-}
-
-.glass {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.glass-dark {
-  background: rgba(15, 23, 42, 0.8);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.page-transition {
-  animation: fadeIn 0.4s ease-in-out;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-
-
-/* body {
-  margin: 0;
-  padding: 0;
-  background-color: #0f0f11;
-  color: #e4e4e7;
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  overflow: hidden;
-}
-
-.workspace-grid {
-  display: grid;
-  grid-template-columns: 1fr 320px; 
-  height: 100vh;
-  width: 100vw;
-}
-
-.canvas-bg {
-  background-color: #18181b;
-  background-image: radial-gradient(#27272a 1px, transparent 1px);
+/* Dot grid behind the editor canvas */
+.stage-grid {
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
   background-size: 20px 20px;
-} */
+}

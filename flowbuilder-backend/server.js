@@ -5,6 +5,11 @@ const connectDB = require('./config/db');
 const projectRoutes = require('./routes/projectRoutes');
 const authRoutes = require('./routes/authRoutes');
 
+if (!process.env.JWT_SECRET) {
+  console.error('❌ JWT_SECRET is missing. Add it to flowbuilder-backend/.env');
+  process.exit(1);
+}
+
 const app = express();
 
 // 1. Establish Middlewares
@@ -15,7 +20,6 @@ app.use(express.json()); // Parses incoming request bodies to JSON objects
 connectDB();
 
 // 3. Mount API Endpoint Routes
-app.use('/api/project', projectRoutes);
 app.use('/api/project', projectRoutes);
 app.use('/api/auth', authRoutes);
 

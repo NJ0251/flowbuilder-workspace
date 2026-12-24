@@ -1,82 +1,132 @@
-import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
+import RouteList from "./components/RouteList";
+import EditorToolbar from "./components/EditorToolbar";
 import Canvas from "./components/Canvas";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
+import { api } from "./lib/api";
+
+const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] } };
+const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
 
 export default function App() {
-  const location = useLocation();
   const navigate = useNavigate();
-  const userId = localStorage.getItem("userId");
+  const { projectId } = useParams();
+  const isNew = projectId === "new";
 
-  const loadedProject = location.state?.projectData;
+  const [siteData, setSiteData] = useState(BLANK_PROJECT);
+  // The exact object last loaded or saved; any edit replaces siteData, making it dirty.
+  const [savedData, setSavedData] = useState(BLANK_PROJECT);
+  const isDirty = siteData !== savedData;
 
-  // NEW ARCHITECTURE: Dictionary of routes mapping to element arrays
-  const [siteData, setSiteData] = useState(
-    loadedProject || {
-      _id: null,
-      projectName: "Untitled Project",
-      routes: { "/": [] }, // Default home route
-    },
-  );
+  const [isLoading, setIsLoading] = useState(!isNew);
+  const [loadError, setLoadError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const [activeRoute, setActiveRoute] = useState("/");
   const [selectedElementId, setSelectedElementId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
 
+  const loadedIdRef = useRef(null);
+  const isMountedRef = useRef(false);
+
   const currentElements = siteData.routes[activeRoute] || [];
 
-  // Keyboard Deletion
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Load the project named in the URL, unless this editor just created it
+  useEffect(() => {
+    if (isNew || loadedIdRef.current === projectId) return;
+    let ignore = false;
+
+    api(`/api/project/${projectId}`)
+      .then(({ project }) => {
+        if (ignore) return;
+        const loaded = {
+          projectName: project.projectName,
+          routes: { "/": [], ...project.routes },
+        };
+        loadedIdRef.current = projectId;
+        setSiteData(loaded);
+        setSavedData(loaded);
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        if (ignore) return;
+        if (err.status === 401) return navigate("/login", SESSION_EXPIRED);
+        setLoadError(err.message);
+        setIsLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [projectId, isNew, navigate]);
+
+  // Warn before a refresh or tab close discards edits
+  useEffect(() => {
+    if (!isDirty) return;
+    const warn = (e) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
+
+  // Keyboard deletion
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedElementId) {
-        const activeTag = document.activeElement.tagName;
-        if (
-          activeTag === "INPUT" ||
-          activeTag === "TEXTAREA" ||
-          activeTag === "SELECT"
-        )
-          return;
+      if ((e.key !== "Delete" && e.key !== "Backspace") || !selectedElementId) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
 
-        setSiteData((prev) => ({
-          ...prev,
-          routes: {
-            ...prev.routes,
-            [activeRoute]: prev.routes[activeRoute].filter(
-              (el) => el.id !== selectedElementId,
-            ),
-          },
-        }));
-        setSelectedElementId(null);
-      }
+      setSiteData((prev) => ({
+        ...prev,
+        routes: {
+          ...prev.routes,
+          [activeRoute]: prev.routes[activeRoute].filter((el) => el.id !== selectedElementId),
+        },
+      }));
+      setSelectedElementId(null);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedElementId, activeRoute]);
 
-  const saveProjectToDB = async () => {
-    if (!userId) return alert("❌ You must be logged in to save projects.");
+  const saveProject = async () => {
+    if (!siteData.projectName.trim()) return setSaveError("Give your project a name before saving.");
+
+    const snapshot = siteData;
+    setIsSaving(true);
+    setSaveError("");
     try {
-      const response = await fetch("http://localhost:5000/api/project/save", {
+      const { project } = await api("/api/project/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId: siteData._id,
-          projectName: siteData.projectName,
-          routes: siteData.routes, // Saving the whole route map
-          userId: userId,
-        }),
+        body: { projectId: isNew ? undefined : projectId, ...snapshot },
       });
-      const data = await response.json();
-      if (data.success) {
-        setSiteData((prev) => ({ ...prev, _id: data.project._id }));
-        alert(`✅ Project "${siteData.projectName}" saved successfully!`);
+      if (!isMountedRef.current) return;
+      setSavedData(snapshot); // edits made while saving stay marked as unsaved
+      if (isNew) {
+        loadedIdRef.current = project._id;
+        navigate(`/editor/${project._id}`, { replace: true });
       }
-      // eslint-disable-next-line no-unused-vars
-    } catch (error) {
-      alert("❌ Failed to save project to server.");
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      if (err.status === 401) return navigate("/login", SESSION_EXPIRED);
+      setSaveError(err.message);
+    } finally {
+      setIsSaving(false);
     }
+  };
+
+  const goToDashboard = () => {
+    if (isDirty && !window.confirm("Leave without saving? Your unsaved changes will be lost.")) return;
+    navigate("/dashboard");
   };
 
   const addElement = (type) => {
@@ -97,127 +147,93 @@ export default function App() {
         [activeRoute]: [...(prev.routes[activeRoute] || []), newElement],
       },
     }));
+    setSelectedElementId(newElement.id);
   };
 
-  // ROUTE MANAGER FUNCTION
-  const createNewRoute = () => {
-    const routeName = prompt(
-      "Enter new route path (e.g., /about, /contact):",
-      "/",
-    );
-    if (!routeName || !routeName.startsWith("/"))
-      return alert("Route must start with a '/'");
-    if (siteData.routes[routeName]) return alert("Route already exists!");
-
-    setSiteData((prev) => ({
-      ...prev,
-      routes: { ...prev.routes, [routeName]: [] },
-    }));
-    setActiveRoute(routeName);
+  const selectRoute = (route) => {
+    setActiveRoute(route);
+    setSelectedElementId(null);
   };
 
-  return (
-    <div className="grid grid-cols-[1fr_300px] h-screen w-screen overflow-hidden bg-[#1a1a1a] text-[#efefef] font-['Inter',sans-serif] select-none">
-      {/* LEFT COLUMN (Main Editor Area) */}
-      <div className="flex flex-col h-screen bg-[#2d2d2d] relative overflow-hidden">
-        {/* HEADER */}
-        <div className="h-[50px] bg-[#252525] border-b border-[#111] flex items-center justify-between px-5 shrink-0 z-10 shadow-sm">
-          <div className="flex items-center gap-4">
+  const addRoute = (route) => {
+    setSiteData((prev) => ({ ...prev, routes: { ...prev.routes, [route]: [] } }));
+    selectRoute(route);
+  };
+
+  if (isLoading || loadError) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-slate-50 text-sm text-slate-600">
+        {isLoading ? (
+          <p role="status">Loading project…</p>
+        ) : (
+          <>
+            <p role="alert" className="text-base font-medium text-slate-900">{loadError}</p>
             <button
               onClick={() => navigate("/dashboard")}
-              className="bg-[#333] border border-[#555] text-[#ccc] hover:bg-[#444] hover:text-white w-8 h-8 flex items-center justify-center rounded-[4px] transition-colors cursor-pointer"
-              title="Back to Dashboard"
+              className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
             >
-              <i className="fa-solid fa-arrow-left text-xs"></i>
+              Back to dashboard
             </button>
-            <input
-              type="text"
-              value={siteData.projectName}
-              onChange={(e) =>
-                setSiteData((prev) => ({
-                  ...prev,
-                  projectName: e.target.value,
-                }))
-              }
-              className="bg-transparent text-sm font-medium text-zinc-300 border-b border-transparent hover:border-[#555] focus:border-blue-500 outline-none w-48 px-1 py-0.5 transition-colors"
-              placeholder="Name your project..."
+          </>
+        )}
+      </div>
+    );
+  }
+
+  let status = "All changes saved";
+  if (isSaving) status = "Saving…";
+  else if (saveError) status = "Not saved";
+  else if (isDirty) status = "Unsaved changes";
+  else if (isNew) status = "Not saved yet";
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-white text-slate-900 select-none">
+      <EditorToolbar
+        projectName={siteData.projectName}
+        onRename={(projectName) => setSiteData((prev) => ({ ...prev, projectName }))}
+        onBack={goToDashboard}
+        onSave={saveProject}
+        canSave={!isSaving && (isDirty || isNew)}
+        status={status}
+      />
+
+      {saveError && (
+        <div role="alert" className="flex shrink-0 items-center justify-between border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
+          <span><strong className="font-semibold">Couldn't save.</strong> {saveError}</span>
+          <button onClick={() => setSaveError("")} aria-label="Dismiss error" className="cursor-pointer px-2 text-red-700 hover:text-red-900">
+            <i aria-hidden="true" className="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
+          <RouteList routes={siteData.routes} activeRoute={activeRoute} onSelect={selectRoute} onAdd={addRoute} />
+          <Sidebar addElement={addElement} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+        </aside>
+
+        {/* w-max lets the stage grow with the canvas, so centering never cuts off the left edge */}
+        <div data-testid="stage" className="min-w-0 flex-1 overflow-auto bg-slate-100">
+          <div className="stage-grid w-max min-w-full p-10">
+            <Canvas
+              elements={currentElements}
+              setSiteData={setSiteData}
+              activeRoute={activeRoute}
+              selectedElementId={selectedElementId}
+              setSelectedElementId={setSelectedElementId}
             />
           </div>
         </div>
 
-        {/* WORKSPACE FLEX CONTAINER (Tracker + Canvas) */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* THE NEW LEFT ROUTE TRACKER */}
-          <div className="w-48 bg-[#1e1e1e] border-r border-[#111] flex flex-col z-10 shadow-[4px_0_15px_rgba(0,0,0,0.1)]">
-            <div className="p-3 flex justify-between items-center border-b border-[#333]">
-              <span className="text-[11px] uppercase tracking-wider font-bold text-[#888]">
-                Routes
-              </span>
-              <button
-                onClick={createNewRoute}
-                className="text-[#888] hover:text-white text-sm transition-colors cursor-pointer"
-                title="Add Route"
-              >
-                <i className="fa-solid fa-plus"></i>
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {Object.keys(siteData.routes).map((route) => (
-                <div
-                  key={route}
-                  onClick={() => {
-                    setActiveRoute(route);
-                    setSelectedElementId(null);
-                  }}
-                  className={`px-3 py-2 text-xs rounded-[4px] cursor-pointer transition-colors flex items-center gap-2
-                    ${activeRoute === route ? "bg-[#2563eb] text-white font-medium" : "text-[#aaa] hover:bg-[#333] hover:text-white"}`}
-                >
-                  <i className="fa-solid fa-file-code opacity-50"></i> {route}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* CANVAS AREA */}
-          <div className="flex-1 overflow-auto p-[80px] flex justify-center items-start"></div>
-          <Canvas
-            elements={currentElements}
-            setSiteData={setSiteData}
-            activeRoute={activeRoute}
-            selectedElementId={selectedElementId}
-            setSelectedElementId={setSelectedElementId}
-          />
-        </div>
-
-        {/* BOTTOM TOOLBAR */}
-        <div className="h-[70px] bg-[#252525] border-t border-[#444] flex justify-between items-center px-5 shrink-0 z-10">
-          <button
-            onClick={saveProjectToDB}
-            className="bg-[#333] text-[#ccc] border border-[#555] hover:bg-[#444] hover:text-white px-5 py-2 text-[12px] rounded-[4px] font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            Save Project
-          </button>
-        </div>
-      </div>
-
-      {/* RIGHT COLUMN */}
-      <div className="bg-[#252525] text-[#e0e0e0] border-l border-[#111] flex flex-col h-screen overflow-hidden min-w-0 z-20 shadow-[-4px_0_15px_rgba(0,0,0,0.2)]">
-        <Sidebar
-          addElement={addElement}
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-        />
-        <div className="flex-1 overflow-y-auto">
-          {/* Passed activeRoute to Inspector */}
+        <aside className="flex w-72 shrink-0 flex-col border-l border-slate-200 bg-white">
           <PropertyInspector
             elements={currentElements}
             setSiteData={setSiteData}
             selectedElementId={selectedElementId}
             activeRoute={activeRoute}
           />
-        </div>
-        {/* Pass entire siteData to compiler to build ZIP */}
-        <LiveCodePanel siteData={siteData} activeRoute={activeRoute} />
+          <LiveCodePanel siteData={siteData} activeRoute={activeRoute} />
+        </aside>
       </div>
     </div>
   );

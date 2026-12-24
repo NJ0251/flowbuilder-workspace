@@ -1,32 +1,35 @@
+const ELEMENTS = [
+  { type: "heading", label: "Heading", icon: "fa-heading" },
+  { type: "paragraph", label: "Paragraph", icon: "fa-paragraph" },
+  { type: "button", label: "Button", icon: "fa-square" },
+];
+
 export default function Sidebar({ addElement, searchTerm, setSearchTerm }) {
+  const matches = ELEMENTS.filter((item) => item.label.toLowerCase().includes(searchTerm.trim().toLowerCase()));
+
   return (
-    <section className="p-[15px] border-b border-[#333] shrink-0">
-      <div className="mb-[10px]">
-        <input 
-          type="text" 
-          placeholder="Search elements (e.g., button)..." 
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full p-[7px_10px] bg-[#1e1e1e] border border-[#333] rounded-[4px] text-white text-[12px] outline-none focus:border-[#2563eb]"
-        />
-      </div>
-      
-      <label className="text-[11px] text-[#bbb]">Basic Elements</label>
-      <div className="grid grid-cols-1 gap-[6px] mt-[12px]">
-        {[
-          { type: 'heading', label: 'Add Heading' },
-          { type: 'paragraph', label: 'Add Paragraph' },
-          { type: 'button', label: 'Add Button' },
-          { type: 'image', label: 'Add Image Placeholder' }
-        ].filter(item => item.label.toLowerCase().includes(searchTerm.toLowerCase())).map(item => (
+    <section className="p-3">
+      <h2 className="mb-2 text-xs font-semibold text-slate-900">Add element</h2>
+      <input
+        type="text"
+        placeholder="Search elements"
+        aria-label="Search elements"
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+        className="mb-2 w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs outline-none placeholder:text-slate-400 focus:border-blue-600"
+      />
+      <div className="space-y-1">
+        {matches.map((item) => (
           <button
             key={item.type}
             onClick={() => addElement(item.type)}
-            className="bg-[#333] text-[#ccc] border border-[#444] p-[8px_10px] text-[11px] text-center rounded-[4px] w-full hover:bg-[#444] hover:text-white transition-colors"
+            className="flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50"
           >
+            <i aria-hidden="true" className={`fa-solid ${item.icon} w-3.5 text-center text-slate-400`}></i>
             {item.label}
           </button>
         ))}
+        {matches.length === 0 && <p className="text-xs text-slate-500">No matching elements.</p>}
       </div>
     </section>
   );

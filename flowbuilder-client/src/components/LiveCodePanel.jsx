@@ -1,86 +1,64 @@
-import  { useState } from 'react';
-import JSZip from 'jszip'; // Re-adding JSZip for multi-route export
+import { useEffect, useState } from "react";
+import JSZip from "jszip";
+import { generatePageHtml, getZipFilename, routeToFilename } from "../lib/exportHtml";
 
 export default function LiveCodePanel({ siteData, activeRoute }) {
   const [isMinimized, setIsMinimized] = useState(true);
+  const [copyStatus, setCopyStatus] = useState("");
+  const activePageHtml = generatePageHtml(siteData, activeRoute);
 
-  // Helper to convert route strings to HTML filenames (/ -> index.html, /about -> about.html)
-  const routeToFilename = (route) => {
-    if (!route || route === '/') return 'index.html';
-    return route.replace('/', '') + '.html';
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = setTimeout(() => setCopyStatus(""), 2000);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(activePageHtml).then(
+      () => setCopyStatus("Copied"),
+      () => setCopyStatus("Copy failed"),
+    );
   };
 
-  const generateCodeString = (elements) => {
-    let html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>${siteData.projectName}</title>\n  <style>\n    body { margin: 0; font-family: sans-serif; background-color: #ffffff; }\n    .canvas-container { position: relative; width: 100vw; height: 100vh; }\n  </style>\n</head>\n<body>\n  <div class="canvas-container">\n`;
-
-    if (elements && elements.length > 0) {
-      elements.forEach(el => {
-        const tag = el.type === "heading" ? "h1" : (el.type === "paragraph" ? "p" : "button");
-        const style = `position: absolute; left: ${el.x}px; top: ${el.y}px; color: ${el.color}; font-size: ${el.fontSize}px; margin: 0;`;
-        
-        if (el.linkUrl) {
-          // Translates internal routes (/about) to linked HTML files (about.html)
-          const parsedHref = el.linkUrl.startsWith('/') ? routeToFilename(el.linkUrl) : el.linkUrl;
-          
-          html += `    <a href="${parsedHref}" style="text-decoration: none;">\n`;
-          if (el.type === 'button') html += `      <button style="${style} background-color: #333; color: white; border: 1px solid #555; padding: 6px 12px; border-radius: 4px; cursor: pointer;">${el.content}</button>\n`;
-          else html += `      <${tag} style="${style} cursor: pointer;">${el.content}</${tag}>\n`;
-          html += `    </a>\n`;
-        } else {
-          if (el.type === 'button') html += `    <button style="${style} background-color: #333; color: white; border: 1px solid #555; padding: 6px 12px; border-radius: 4px;">${el.content}</button>\n`;
-          else html += `    <${tag} style="${style}">${el.content}</${tag}>\n`;
-        }
-      });
-    }
-    html += `  </div>\n</body>\n</html>`;
-    return html;
-  };
-
-  // Preview active route only
-  const activeCodePreview = generateCodeString(siteData.routes[activeRoute]);
-
-  const copyToClipboard = (e) => {
-    e.stopPropagation();
-    navigator.clipboard.writeText(activeCodePreview)
-      .then(() => alert("📋 Active route code copied!"))
-      .catch(err => console.error(err));
-  };
-
-  const downloadZip = (e) => {
-    e.stopPropagation();
+  const downloadZip = async () => {
     const zip = new JSZip();
-    
-    // Loop over all created routes and package them
-    Object.keys(siteData.routes).forEach((route) => {
-      const fileName = routeToFilename(route);
-      const htmlString = generateCodeString(siteData.routes[route]);
-      zip.file(fileName, htmlString);
-    });
-
-    zip.generateAsync({ type: "blob" }).then((zipBlob) => {
-      const downloadUrl = URL.createObjectURL(zipBlob);
-      const hiddenLink = document.createElement('a');
-      hiddenLink.href = downloadUrl;
-      hiddenLink.download = `${siteData.projectName.replace(/\s+/g, '-').toLowerCase()}-routes.zip`;
-      document.body.appendChild(hiddenLink);
-      hiddenLink.click();
-      document.body.removeChild(hiddenLink);
-    });
+    for (const route of Object.keys(siteData.routes)) {
+      zip.file(routeToFilename(route), generatePageHtml(siteData, route));
+    }
+    const url = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = getZipFilename(siteData.projectName);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+
+  const iconButton = "flex h-7 w-7 cursor-pointer items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900";
 
   return (
-    <div className={`w-full bg-[#1e1e1e] border-t border-[#333] transition-[height] duration-300 ease-in-out shrink-0 flex flex-col ${isMinimized ? 'h-[40px]' : 'h-[300px]'}`}>
-      <div className="h-[40px] bg-[#2a2a2a] px-[15px] flex justify-between items-center cursor-pointer shrink-0" onClick={() => setIsMinimized(!isMinimized)}>
-        <span className="text-[12px] font-semibold tracking-wide text-[#ccc] uppercase">Live Code Export</span>
-        <div className="flex gap-[12px] items-center">
-          <button onClick={copyToClipboard} className="text-[#888] hover:text-white" title="Copy Route">📋</button>
-          <button onClick={downloadZip} className="text-[#888] hover:text-white" title="Download ZIP">💾</button>
-          <button className="text-[#888] ml-[5px] text-[10px]">{isMinimized ? "▲" : "▼"}</button>
-        </div>
+    <section className="flex shrink-0 flex-col border-t border-slate-200">
+      <div className="flex h-10 shrink-0 items-center justify-between pr-2 pl-3">
+        <button
+          onClick={() => setIsMinimized(!isMinimized)}
+          aria-expanded={!isMinimized}
+          className="flex flex-1 cursor-pointer items-center gap-2 text-left text-xs font-semibold text-slate-900"
+        >
+          <i aria-hidden="true" className={`fa-solid ${isMinimized ? 'fa-chevron-right' : 'fa-chevron-down'} w-3 text-[10px] text-slate-400`}></i>
+          Code
+        </button>
+        <span role="status" className="mr-1 text-xs text-slate-500">{copyStatus}</span>
+        <button onClick={copyToClipboard} className={iconButton} title="Copy this page's HTML" aria-label="Copy this page's HTML">
+          <i aria-hidden="true" className="fa-regular fa-copy text-xs"></i>
+        </button>
+        <button onClick={downloadZip} className={iconButton} title="Download ZIP" aria-label="Download ZIP">
+          <i aria-hidden="true" className="fa-solid fa-download text-xs"></i>
+        </button>
       </div>
-      <div className="flex-1 p-[15px] font-mono text-[11px] overflow-auto bg-[#1a1a1a]">
-        <pre><code className="text-green-400 whitespace-pre-wrap">{activeCodePreview}</code></pre>
-      </div>
-    </div>
+      {!isMinimized && (
+        <pre className="h-64 overflow-auto border-t border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-slate-700 select-text">
+          <code>{activePageHtml}</code>
+        </pre>
+      )}
+    </section>
   );
 }

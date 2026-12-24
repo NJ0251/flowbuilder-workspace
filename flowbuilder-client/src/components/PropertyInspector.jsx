@@ -1,67 +1,52 @@
+const INPUT = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs outline-none placeholder:text-slate-400 focus:border-blue-600";
+
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+      {children}
+    </label>
+  );
+}
 
 export default function PropertyInspector({ elements, setSiteData, selectedElementId, activeRoute }) {
-  const selectedObj = elements.find(el => el.id === selectedElementId);
+  const selected = elements.find((el) => el.id === selectedElementId);
 
   const updateElement = (field, value) => {
-    setSiteData(prev => {
-      const updatedElements = prev.routes[activeRoute].map(el => 
-        el.id === selectedElementId ? { ...el, [field]: value } : el
-      );
-      return { ...prev, routes: { ...prev.routes, [activeRoute]: updatedElements } };
-    });
+    setSiteData((prev) => ({
+      ...prev,
+      routes: {
+        ...prev.routes,
+        [activeRoute]: prev.routes[activeRoute].map((el) =>
+          el.id === selectedElementId ? { ...el, [field]: value } : el,
+        ),
+      },
+    }));
   };
 
   return (
-    <section className="flex-1 p-[15px] overflow-y-auto bg-[#1e1e1e]">
-      <h3 className="text-[11px] uppercase tracking-[1px] text-[#888] mb-[12px]">Properties</h3>
-      <hr className="border-none border-t border-[#333] mb-[15px]" />
+    <section className="min-h-0 flex-1 overflow-y-auto p-3">
+      <h2 className="mb-3 text-xs font-semibold text-slate-900">
+        Properties
+        {selected && <span className="ml-2 font-normal text-slate-500 capitalize">{selected.type}</span>}
+      </h2>
 
-      {!selectedObj ? (
-        <p className="text-[12px] text-[#555]">Select an element to edit</p>
+      {!selected ? (
+        <p className="text-xs leading-relaxed text-slate-500">Select an element on the canvas to edit it.</p>
       ) : (
-        <div className="space-y-[12px]">
-          <div>
-            <label className="block text-[#bbb] text-[11px] mb-[4px]">Text Content</label>
-            <input
-              type="text"
-              value={selectedObj.content}
-              onChange={(e) => updateElement('content', e.target.value)}
-              className="bg-[#111] border border-[#333] text-white p-[6px_8px] rounded-[3px] w-full text-[12px] outline-none focus:border-[#2563eb]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[#bbb] text-[11px] mb-[4px]">Font Size (px)</label>
-            <input
-              type="number"
-              value={selectedObj.fontSize}
-              onChange={(e) => updateElement('fontSize', Number(e.target.value))}
-              className="bg-[#111] border border-[#333] text-white p-[6px_8px] rounded-[3px] w-full text-[12px] outline-none focus:border-[#2563eb]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[#bbb] text-[11px] mb-[4px]">Text Color</label>
-            <input
-              type="color"
-              value={selectedObj.color}
-              onChange={(e) => updateElement('color', e.target.value)}
-              className="bg-[#111] border border-[#333] text-white p-[2px] rounded-[3px] w-full h-[32px] cursor-pointer outline-none focus:border-[#2563eb]"
-            />
-          </div>
-
-          {/* BUG 2 FIXED: Removed the button-only restriction. Now any tag can be linked. */}
-          <div>
-            <label className="block text-[#bbb] text-[11px] mb-[4px]">Route Path / Link URL (e.g., /about)</label>
-            <input
-              type="text"
-              placeholder="/route-name or https://..."
-              value={selectedObj.linkUrl || ""}
-              onChange={(e) => updateElement('linkUrl', e.target.value)}
-              className="bg-[#111] border border-[#333] text-white p-[6px_8px] rounded-[3px] w-full text-[12px] outline-none focus:border-[#2563eb] placeholder:text-zinc-700"
-            />
-          </div>
-          
+        <div className="space-y-3">
+          <Field label="Text">
+            <input type="text" value={selected.content} onChange={(e) => updateElement("content", e.target.value)} className={INPUT} />
+          </Field>
+          <Field label="Font size (px)">
+            <input type="number" min="1" value={selected.fontSize} onChange={(e) => updateElement("fontSize", Number(e.target.value))} className={INPUT} />
+          </Field>
+          <Field label="Text color">
+            <input type="color" value={selected.color} onChange={(e) => updateElement("color", e.target.value)} className="h-8 w-full cursor-pointer rounded-md border border-slate-300 bg-white p-1 outline-none focus:border-blue-600" />
+          </Field>
+          <Field label="Link">
+            <input type="text" placeholder="/about or https://…" value={selected.linkUrl || ""} onChange={(e) => updateElement("linkUrl", e.target.value)} className={INPUT} />
+          </Field>
         </div>
       )}
     </section>

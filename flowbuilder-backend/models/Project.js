@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// Blueprint for individual items on a canvas page
+// A single item placed on a page
 const CanvasElementSchema = new mongoose.Schema({
   id: { type: String, required: true },
   type: { type: String, enum: ['heading', 'paragraph', 'button'], required: true },
@@ -9,20 +9,19 @@ const CanvasElementSchema = new mongoose.Schema({
   y: { type: Number, required: true },
   color: { type: String, default: '#000000' },
   fontSize: { type: Number, default: 20 },
-  linkTo: { type: String, default: null }
-});
+  linkUrl: { type: String, default: '' }
+}, { _id: false });
 
-// The master project structure
 const ProjectSchema = new mongoose.Schema({
-  projectName: { type: String, required: true, default: "Untitled Site" },
-  currentPage: { type: String, default: "index" },
-  userId: { type: String, required: true },
-  
-  // A Map allows dynamic page keys (like "index", "about") holding arrays of elements
-  pages: {
+  projectName: { type: String, required: true, default: 'Untitled Project' },
+  userId: { type: String, required: true, index: true },
+
+  // Route path ("/", "/about") -> elements on that page.
+  // The default also applies when loading older projects that were stored without routes.
+  routes: {
     type: Map,
     of: [CanvasElementSchema],
-    default: { "index": [] }
+    default: () => ({ '/': [] })
   }
 }, { timestamps: true });
 

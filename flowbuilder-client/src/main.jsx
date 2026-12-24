@@ -1,11 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import LandingPage from './pages/LandingPage'
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import LandingPage from "./pages/LandingPage";
 import Dashboard from "./pages/Dashboard";
 import App from "./App";
 import AuthPage from "./pages/AuthPage";
-import PrivateRoute from "./components/PrivateRoute"; // Import the new file
+import PrivateRoute from "./components/PrivateRoute";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
@@ -15,8 +15,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<AuthPage />} />
 
+        <Route path="/editor" element={<Navigate to="/editor/new" replace />} />
         <Route
-          path="/editor"
+          path="/editor/:projectId"
           element={
             <PrivateRoute>
               <App />
@@ -32,6 +33,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             </PrivateRoute>
           }
         />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>,

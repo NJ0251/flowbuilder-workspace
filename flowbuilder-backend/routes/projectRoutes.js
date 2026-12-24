@@ -1,42 +1,81 @@
 const express = require('express');
-const router = express.Router();
-const Project = require('../models/Project'); // Make sure this path points to your actual Project model
+const mongoose = require('mongoose');
+const Project = require('../models/Project');
+const requireAuth = require('../middleware/auth');
 
-// 1. SAVE/UPDATE PROJECT (Updated for the new Multi-Route architecture)
+const router = express.Router();
+router.use(requireAuth);
+
+// Routes are flat because each one exports as a single HTML file.
+// "/index" is reserved: it would overwrite the home page's index.html.
+const ROUTE_PATTERN = /^\/[a-z0-9_-]*$/;
+
+function findRoutesError(routes) {
+  if (!routes || typeof routes !== 'object' || Array.isArray(routes)) return 'Routes are missing or invalid.';
+  if (!Object.hasOwn(routes, '/')) return 'The home route "/" is required.';
+  for (const [path, elements] of Object.entries(routes)) {
+    if (!ROUTE_PATTERN.test(path) || path === '/index') return `Invalid route path: ${path}`;
+    if (!Array.isArray(elements)) return `Route ${path} must contain a list of elements.`;
+  }
+  return null;
+}
+
+function sendError(res, err) {
+  if (err instanceof mongoose.Error.ValidationError) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+  console.error(err);
+  res.status(500).json({ success: false, message: 'Something went wrong on the server.' });
+}
+
+// Resolves to null for malformed ids and for projects owned by someone else
+async function findOwnedProject(projectId, userId) {
+  if (!mongoose.isValidObjectId(projectId)) return null;
+  return Project.findOne({ _id: projectId, userId });
+}
+
+// Create a project, or update one the user owns
 router.post('/save', async (req, res) => {
   try {
-    const { projectId, projectName, routes, userId } = req.body;
+    const { projectId, projectName, routes } = req.body || {};
 
-    if (!userId) {
-      return res.status(400).json({ success: false, message: "User ID missing." });
-    }
+    const routesError = findRoutesError(routes);
+    if (routesError) return res.status(400).json({ success: false, message: routesError });
 
+    let project;
     if (projectId) {
-      // Update existing project
-      const updated = await Project.findByIdAndUpdate(
-        projectId,
-        { projectName, routes }, // Saving the dictionary of routes
-        { new: true }
-      );
-      return res.json({ success: true, project: updated });
+      project = await findOwnedProject(projectId, req.userId);
+      if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+      project.set({ projectName, routes });
     } else {
-      // Create new project
-      const newProject = new Project({ projectName, routes, userId });
-      await newProject.save();
-      return res.json({ success: true, project: newProject });
+      project = new Project({ projectName, routes, userId: req.userId });
     }
+
+    await project.save();
+    res.json({ success: true, project });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    sendError(res, err);
   }
 });
 
-// 2. FETCH ALL PROJECTS FOR A SPECIFIC STUDENT (Needed for the Dashboard)
-router.get('/user/:userId', async (req, res) => {
+// List the user's projects, most recently updated first
+router.get('/', async (req, res) => {
   try {
-    const projects = await Project.find({ userId: req.params.userId }).sort({ updatedAt: -1 });
+    const projects = await Project.find({ userId: req.userId }).sort({ updatedAt: -1 });
     res.json({ success: true, projects });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    sendError(res, err);
+  }
+});
+
+// Fetch one project the user owns
+router.get('/:projectId', async (req, res) => {
+  try {
+    const project = await findOwnedProject(req.params.projectId, req.userId);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+    res.json({ success: true, project });
+  } catch (err) {
+    sendError(res, err);
   }
 });
 

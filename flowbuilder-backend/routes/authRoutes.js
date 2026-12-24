@@ -5,6 +5,15 @@ const User = require('../models/User');
 
 const router = express.Router();
 
+// Reject non-string values so query operators can't be passed in place of credentials
+router.use((req, res, next) => {
+  const { email, password } = req.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+    return res.status(400).json({ success: false, message: "Email and password are required." });
+  }
+  next();
+});
+
 // 1. REGISTER ROUTE
 router.post('/register', async (req, res) => {
   try {
@@ -49,8 +58,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Generate a JWT Token (The "VIP Wristband")
-    // Note: In production, store the secret key in your .env file!
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || 'supersecretkey', {
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
       expiresIn: '7d'
     });
 

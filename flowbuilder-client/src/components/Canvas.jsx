@@ -1,134 +1,117 @@
-import { useState } from 'react';
+import { useState } from "react";
+import { getReactStyle, PAGE_HEIGHT, PAGE_WIDTH } from "../lib/elementStyle";
+
+const NOT_DRAGGING = { isDragging: false, id: null, offsetX: 0, offsetY: 0 };
+
+// Snap to a 10px grid and keep the element's origin on the canvas
+const snap = (value, max) => Math.min(Math.max(Math.round(value / 10) * 10, 0), max);
 
 export default function Canvas({ elements, setSiteData, activeRoute, selectedElementId, setSelectedElementId }) {
-  const [dragInfo, setDragInfo] = useState({ isDragging: false, id: null, offsetX: 0, offsetY: 0 });
+  const [dragInfo, setDragInfo] = useState(NOT_DRAGGING);
   const [editingId, setEditingId] = useState(null);
+
+  // Skips no-op updates so that a plain click doesn't mark the project as unsaved
+  const updateElement = (id, changes) => {
+    const current = elements.find((el) => el.id === id);
+    if (!current || Object.keys(changes).every((key) => current[key] === changes[key])) return;
+
+    setSiteData((prev) => ({
+      ...prev,
+      routes: {
+        ...prev.routes,
+        [activeRoute]: prev.routes[activeRoute].map((el) => (el.id === id ? { ...el, ...changes } : el)),
+      },
+    }));
+  };
 
   const handleMouseDown = (e, el) => {
     e.stopPropagation();
     setSelectedElementId(el.id);
-    const rect = e.target.getBoundingClientRect();
-    setDragInfo({ isDragging: true, id: el.id, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top });
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDragInfo({
+      isDragging: true,
+      id: el.id,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+    });
   };
 
   const handleMouseMove = (e) => {
     if (!dragInfo.isDragging || editingId) return;
-    
     const canvasRect = e.currentTarget.getBoundingClientRect();
-    let newX = e.clientX - canvasRect.left - dragInfo.offsetX;
-    let newY = e.clientY - canvasRect.top - dragInfo.offsetY;
-
-    newX = Math.round(newX / 10) * 10;
-    newY = Math.round(newY / 10) * 10;
-
-    if (newX < 0) newX = 0;
-    if (newY < 0) newY = 0;
-    if (newX > 920) newX = 920;    
-    if (newY > 1460) newY = 1460;  
-
-    // BUG 1 FIXED: Safely updates the specific active route in the dictionary
-    setSiteData(prev => ({
-      ...prev,
-      routes: {
-        ...prev.routes,
-        [activeRoute]: prev.routes[activeRoute].map(el => 
-          el.id === dragInfo.id ? { ...el, x: newX, y: newY } : el
-        )
-      }
-    }));
+    updateElement(dragInfo.id, {
+      x: snap(e.clientX - canvasRect.left - dragInfo.offsetX, 920),
+      y: snap(e.clientY - canvasRect.top - dragInfo.offsetY, 1460),
+    });
   };
 
-  const handleMouseUp = () => setDragInfo({ isDragging: false, id: null, offsetX: 0, offsetY: 0 });
+  const stopDragging = () => setDragInfo(NOT_DRAGGING);
 
-  const handleInlineEdit = (id, newText) => {
-    // BUG 1 FIXED: Safely saves the text edit to the specific active route
-    setSiteData(prev => ({
-      ...prev,
-      routes: {
-        ...prev.routes,
-        [activeRoute]: prev.routes[activeRoute].map(el => 
-          el.id === id ? { ...el, content: newText } : el
-        )
-      }
-    }));
+  const finishEditing = (id, content) => {
+    updateElement(id, { content });
     setEditingId(null);
   };
 
   return (
-    <main 
-      className="min-w-[1000px] min-h-[1500px] bg-white relative border border-[#444] shadow-[0_0_40px_rgba(0,0,0,0.5)]"
+    <main
+      data-testid="canvas"
+      style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT }}
+      className="relative mx-auto bg-white ring-1 ring-slate-300"
       onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
+      onMouseUp={stopDragging}
+      onMouseLeave={stopDragging}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          setSelectedElementId(null);
-          setEditingId(null);
-        }
+        if (e.target === e.currentTarget) setSelectedElementId(null);
       }}
     >
       {elements.map((el) => {
-        const isEditing = editingId === el.id;
-        
-        const baseStyle = {
-          position: 'absolute',
-          left: `${el.x}px`,
-          top: `${el.y}px`,
-          color: el.color,
-          fontSize: `${el.fontSize}px`,
-          cursor: dragInfo.isDragging && dragInfo.id === el.id ? 'grabbing' : 'grab',
-          outline: selectedElementId === el.id ? '2px solid #3b82f6' : 'none',
-          padding: '5px',
-          margin: 0,
-          userSelect: 'none',
-          zIndex: selectedElementId === el.id ? 100 : 1
-        };
+        const isSelected = selectedElementId === el.id;
+        const style = { ...getReactStyle(el), zIndex: isSelected ? 100 : 1 };
 
-        if (isEditing) {
+        if (editingId === el.id) {
           return (
             <input
               key={el.id}
               type="text"
               autoFocus
               defaultValue={el.content}
-              onBlur={(e) => handleInlineEdit(el.id, e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleInlineEdit(el.id, e.target.value) }}
-              style={{
-                ...baseStyle,
-                backgroundColor: el.type === 'button' ? '#333' : 'transparent',
-                borderRadius: el.type === 'button' ? '4px' : '0px',
-                border: '1px dashed #2563eb',
-                cursor: 'text',
-                color: el.type === 'button' ? '#fff' : el.color
+              aria-label="Edit text"
+              onBlur={(e) => finishEditing(el.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
               }}
+              style={style}
+              className="cursor-text outline-2 outline-blue-600 outline-dashed"
             />
           );
         }
 
-        const LinkIndicator = () => el.linkUrl ? <span className="ml-2 text-[0.6em] opacity-60" title={`Links to: ${el.linkUrl}`}>🔗</span> : null;
+        const Tag = el.type === "button" ? "button" : el.type === "heading" ? "h1" : "p";
+        const cursor = dragInfo.id === el.id ? "cursor-grabbing" : "cursor-grab";
+        const outline = isSelected
+          ? "outline-2 outline-blue-600"
+          : "outline-1 outline-transparent hover:outline-blue-400";
 
-        if (el.type === 'button') {
-          return (
-            <button 
-              key={el.id} 
-              style={{ ...baseStyle, backgroundColor: '#333', borderRadius: '4px', border: '1px solid #555', color: '#fff' }} 
-              onMouseDown={(e) => handleMouseDown(e, el)}
-              onDoubleClick={(e) => { e.stopPropagation(); setEditingId(el.id); }}
-            >
-              {el.content} <LinkIndicator />
-            </button>
-          );
-        }
-
-        const Tag = el.type === 'heading' ? 'h1' : 'p';
         return (
-          <Tag 
-            key={el.id} 
-            style={baseStyle} 
+          <Tag
+            key={el.id}
+            data-element-id={el.id}
+            style={style}
+            className={`${cursor} ${outline}`}
             onMouseDown={(e) => handleMouseDown(e, el)}
-            onDoubleClick={(e) => { e.stopPropagation(); setEditingId(el.id); }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setEditingId(el.id);
+            }}
           >
-            {el.content} <LinkIndicator />
+            {el.content}
+            {el.linkUrl && (
+              // Positioned outside the text so it doesn't change the element's size
+              <i
+                className="fa-solid fa-link absolute -top-2 -right-2 rounded-full bg-blue-700 p-1 text-[8px] text-white"
+                title={`Links to: ${el.linkUrl}`}
+              ></i>
+            )}
           </Tag>
         );
       })}

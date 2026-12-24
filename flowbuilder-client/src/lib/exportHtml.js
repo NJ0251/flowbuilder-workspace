@@ -1,0 +1,68 @@
+import { getElementStyle, PAGE_HEIGHT, PAGE_WIDTH } from "./elementStyle";
+
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ESCAPES[char]);
+
+export const routeToFilename = (route) => (route === "/" ? "index.html" : `${route.slice(1)}.html`);
+
+// "/about" -> "about.html", "example.com" -> "https://example.com".
+// Returns null when there is no link, or for script-running schemes such as "javascript:".
+export function resolveHref(linkUrl, routes) {
+  const link = (linkUrl || "").trim();
+  if (!link) return null;
+  if (link.startsWith("//")) return `https:${link}`;
+
+  const [, path, suffix] = link.match(/^([^?#]*)(.*)$/s);
+  const route = `/${path.replace(/^\/|\/$/g, "").toLowerCase()}`;
+  if (path && (path.startsWith("/") || Object.hasOwn(routes, route))) return routeToFilename(route) + suffix;
+
+  if (/^(https?:|mailto:|tel:|#)/i.test(link)) return link;
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(link)) return null;
+  return `https://${link}`;
+}
+
+function renderElement(el, routes) {
+  const style = escapeHtml(
+    Object.entries(getElementStyle(el))
+      .map(([key, value]) => `${key}: ${value}`)
+      .join("; "),
+  );
+  const text = escapeHtml(el.content);
+  const resolved = resolveHref(el.linkUrl, routes);
+  const href = resolved && escapeHtml(resolved);
+
+  if (el.type === "button") {
+    return href ? `<a href="${href}" style="${style}">${text}</a>` : `<button type="button" style="${style}">${text}</button>`;
+  }
+  const tag = el.type === "heading" ? "h1" : "p";
+  return `<${tag} style="${style}">${href ? `<a href="${href}">${text}</a>` : text}</${tag}>`;
+}
+
+export function generatePageHtml(siteData, route) {
+  const elements = siteData.routes[route] || [];
+  const body = elements.map((el) => `    ${renderElement(el, siteData.routes)}\n`).join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(siteData.projectName)}</title>
+  <style>
+    body { margin: 0; background-color: #ffffff; }
+    a { color: inherit; text-decoration: none; }
+    .page { position: relative; width: ${PAGE_WIDTH}px; height: ${PAGE_HEIGHT}px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <main class="page">
+${body}  </main>
+</body>
+</html>
+`;
+}
+
+export function getZipFilename(projectName) {
+  const slug = projectName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${slug || "site"}.zip`;
+}

@@ -1,56 +1,84 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from "react-router-dom";
+import Brand from "../components/Brand";
+
+const FEATURES = [
+  {
+    title: "Place things where you want them",
+    text: "Drag headings, paragraphs and buttons on a 1000 × 1500 canvas that snaps to a 10px grid.",
+  },
+  {
+    title: "Link pages together",
+    text: "Add pages like /about, then point any element at them or at an outside address.",
+  },
+  {
+    title: "Take the code with you",
+    text: "Read the HTML as you design, then download every page as a ZIP that opens in any browser.",
+  },
+];
+
+const PRIMARY = "rounded-md bg-blue-700 font-medium text-white hover:bg-blue-800";
 
 export default function LandingPage() {
-  const navigate = useNavigate();
+  const isLoggedIn = Boolean(localStorage.getItem("token"));
 
   return (
-    <div className="text-slate-800 antialiased min-h-screen bg-[#F8FAFC]">
-      {/* GLOBAL NAVIGATION */}
-      <nav className="fixed w-full z-50 glass transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-20">
-            <div className="flex-shrink-0 flex items-center cursor-pointer" onClick={() => navigate('/')}>
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white font-bold text-xl mr-3 shadow-lg">F</div>
-              <span className="font-bold text-2xl tracking-tight text-slate-900">Flow<span className="text-primary">Builder</span></span>
-            </div>
-            
-            <div className="hidden md:flex space-x-8 items-center">
-              <a href="#features" className="text-slate-600 hover:text-primary font-medium transition">Features</a>
-              <a href="#students" className="text-slate-600 hover:text-primary font-medium transition">For Students</a>
-              <a href="#ecommerce" className="text-slate-600 hover:text-primary font-medium transition">E-Commerce</a>
-            </div>
-
-            <div className="hidden md:flex space-x-4 items-center">
-              <button onClick={() => navigate('/login')} className="text-slate-600 font-medium hover:text-primary transition">Log in</button>
-              <button onClick={() => navigate('/login')} className="bg-gradient-to-r from-primary to-secondary text-white px-6 py-2.5 rounded-full font-semibold hover:shadow-lg hover:scale-105 transition transform duration-200">
-                Get Started Free
-              </button>
-            </div>
-          </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+          <Brand />
+          <nav className="flex items-center gap-2 text-sm">
+            {isLoggedIn ? (
+              <Link to="/dashboard" className={`${PRIMARY} px-3 py-1.5`}>Open dashboard</Link>
+            ) : (
+              <>
+                <Link to="/login" className="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:text-slate-900">Log in</Link>
+                <Link to="/login" state={{ signUp: true }} className={`${PRIMARY} px-3 py-1.5`}>Sign up</Link>
+              </>
+            )}
+          </nav>
         </div>
-      </nav>
+      </header>
 
-      {/* HERO SECTION */}
-      <main className="page-transition pt-20">
-        <section className="relative pt-20 pb-32 overflow-hidden">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-            <div className="inline-flex items-center px-4 py-2 rounded-full bg-blue-50 text-primary font-semibold text-sm mb-8 border border-blue-100 shadow-sm">
-              <span className="flex h-2 w-2 rounded-full bg-primary mr-2 animate-pulse"></span>
-              Now with Live Code Export for Students!
-            </div>
-            <h1 className="text-5xl md:text-7xl font-extrabold text-slate-900 tracking-tight mb-8 leading-tight">
-              Build your website. <br/>
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Export the code.</span>
+      <main className="mx-auto max-w-6xl px-6">
+        <section className="grid items-center gap-12 py-16 lg:grid-cols-2 lg:py-24">
+          <div>
+            <h1 className="text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+              Design a website by hand. Keep the HTML.
             </h1>
-            <p className="mt-4 text-xl text-slate-600 max-w-3xl mx-auto mb-10 leading-relaxed">
-              The ultimate canvas editor designed for students, hackathon hackers, and e-commerce creators. Design visually, learn practically, and launch instantly.
+            <p className="mt-5 max-w-md text-base leading-relaxed text-slate-600">
+              FlowBuilder is a visual editor for small multi-page sites. Lay out your pages, link them up and export plain HTML files.
             </p>
-            <div className="flex flex-col sm:flex-row justify-center gap-4">
-              <button onClick={() => navigate('/login')} className="bg-slate-900 text-white px-8 py-4 rounded-full font-bold text-lg hover:bg-slate-800 hover:shadow-xl transition transform hover:-translate-y-1">
-                Start Building Now <i className="fa-solid fa-arrow-right ml-2"></i>
-              </button>
-            </div>
+            <Link
+              to={isLoggedIn ? "/dashboard" : "/login"}
+              state={isLoggedIn ? undefined : { signUp: true }}
+              className={`${PRIMARY} mt-8 inline-block px-5 py-2.5 text-base`}
+            >
+              Start building
+            </Link>
           </div>
+
+          <div aria-hidden="true" className="overflow-hidden rounded-lg border border-slate-300 bg-white">
+            <div className="stage-grid bg-slate-100 px-6 pt-6 sm:px-10">
+              <div className="relative h-52 border border-b-0 border-slate-300 bg-white">
+                <p className="absolute top-8 left-8 p-1 text-2xl font-bold outline-2 outline-blue-600">Field Notes</p>
+                <p className="absolute top-24 left-8 p-1 text-sm text-slate-600">Sketches from a month of walking.</p>
+                <p className="absolute top-36 left-8 rounded bg-slate-800 px-3 py-1.5 text-sm text-white">Read more</p>
+              </div>
+            </div>
+            <pre className="overflow-hidden border-t border-slate-300 bg-white px-6 py-4 font-mono text-xs leading-6 text-slate-500">
+              <span className="bg-blue-50 text-blue-800">{"<h1>Field Notes</h1>"}</span>
+              {"\n<p>Sketches from a month of walking.</p>\n<a href=\"notes.html\">Read more</a>"}
+            </pre>
+          </div>
+        </section>
+
+        <section className="grid gap-8 border-t border-slate-200 py-12 md:grid-cols-3">
+          {FEATURES.map(({ title, text }) => (
+            <div key={title}>
+              <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
+            </div>
+          ))}
         </section>
       </main>
     </div>

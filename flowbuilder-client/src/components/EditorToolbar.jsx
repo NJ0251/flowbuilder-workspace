@@ -24,6 +24,7 @@ export default function EditorToolbar({
   onZoomOut,
   onZoomIn,
   onZoomReset,
+  onPreview,
 }) {
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3">
@@ -101,11 +102,19 @@ export default function EditorToolbar({
         </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-4">
+      <div className="flex shrink-0 items-center gap-3">
         <span role="status" className="flex items-center gap-2 text-xs text-slate-500">
           <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOTS[status] || "bg-slate-400"}`}></span>
           {status}
         </span>
+        <button
+          type="button"
+          onClick={onPreview}
+          className="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <i aria-hidden="true" className="fa-solid fa-play text-[10px]"></i>
+          Preview
+        </button>
         <button
           onClick={onSave}
           disabled={!canSave}

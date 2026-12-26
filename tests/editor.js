@@ -252,11 +252,14 @@ try {
     boxAfter.y === boxBefore.y, { boxBefore, boxAfter });
 
   await button("Image").click();
+  await page.getByLabel("Y (px)").fill("620");
   check("image without URL shows placeholder", (await canvas.getByText("Image placeholder").count()) === 1);
   await button("Input").click();
   await page.getByLabel("Placeholder").fill("Your email");
+  await page.getByLabel("Y (px)").fill("320");
   check("input renders placeholder", (await canvas.locator('input[placeholder="Your email"]').count()) === 1);
   await button("Divider").click();
+  await page.getByLabel("Y (px)").fill("280");
   check("divider renders horizontal line",
     (await canvas.locator("[data-element-id]").last().evaluate((el) => el.style.height)) === "2px");
 
@@ -416,6 +419,57 @@ try {
   await page.mouse.up();
   check("alignment guide clears after releasing drag",
     (await canvas.locator('[data-guide-axis="x"]').count()) === 0);
+
+  // Milestone 4: Section presets (single undo), interactive Preview modal, and browser Back guard
+  const countBeforeSection = await canvas.locator("[data-element-id]").count();
+  await button("3-Card Grid").click();
+  const countAfterSection = await canvas.locator("[data-element-id]").count();
+  check("3-Card Grid preset inserts multiple elements in one click",
+    countAfterSection === countBeforeSection + 9, { countBeforeSection, countAfterSection });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("one Undo removes the entire inserted section",
+    (await canvas.locator("[data-element-id]").count()) === countBeforeSection);
+
+  // Interactive Multi-Page Live Preview: open saved project with / and /about
+  await page.goto(url);
+  await heading.waitFor();
+  await button("Preview").click();
+  const previewDialog = page.getByRole("dialog", { name: "Live preview" });
+  await previewDialog.waitFor();
+  check("preview opens on active route '/'",
+    (await previewDialog.getByTestId("preview-route-badge").textContent()) === "/");
+  const previewFrame = previewDialog.frameLocator('iframe[title="Live preview"]');
+  await previewFrame.getByText("Click Me").click();
+  await previewDialog.getByTestId("preview-route-badge").filter({ hasText: "/about" }).waitFor();
+  check("clicking inter-page link in preview navigates live to /about",
+    (await previewFrame.getByText("New paragraph").count()) === 1);
+  await page.keyboard.press("Escape");
+  await previewDialog.waitFor({ state: "detached" });
+  check("Escape closes preview modal", true);
+
+  // Browser Back guard with unsaved changes vs saved state
+  await page.goto(`${WEB}/dashboard`);
+  await page.getByText("Offline edit").click();
+  await heading.waitFor();
+  await nameInput.fill("Unsaved Back Guard Test");
+  acceptDialogs = false;
+  dialogs.length = 0;
+  const [backDialog] = await Promise.all([page.waitForEvent("dialog"), page.goBack()]);
+  await page.waitForURL(url);
+  await page.waitForTimeout(150);
+  check("browser Back with unsaved edits prompts and cancelling stays in editor",
+    backDialog.type() === "confirm" && page.url() === url, dialogs);
+  acceptDialogs = true;
+  dialogs.length = 0;
+  await Promise.all([page.waitForEvent("dialog"), page.goBack()]);
+  await page.waitForURL("**/dashboard");
+  check("browser Back with unsaved edits proceeds when confirmed", dialogs.length === 1, dialogs);
+  await page.getByText("Offline edit").click();
+  await heading.waitFor();
+  dialogs.length = 0;
+  await page.goBack();
+  await page.waitForURL("**/dashboard");
+  check("browser Back when saved navigates cleanly without prompt", dialogs.length === 0, dialogs);
 
   // Route rename & delete (including '/' protection and link rewriting)
   await page.goto(url);

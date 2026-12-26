@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import LayersPanel from "./components/LayersPanel";
 import RouteList from "./components/RouteList";
@@ -7,9 +7,11 @@ import EditorToolbar from "./components/EditorToolbar";
 import Canvas from "./components/Canvas";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
+import PreviewModal from "./components/PreviewModal";
 import { api } from "./lib/api";
 import { ELEMENT_DEFAULTS, getPageStyle, PAGE_WIDTH } from "./lib/elementStyle";
 import { deleteRoute as removeRoute, renameRoute as moveRoute } from "./lib/routes";
+import { instantiateSection } from "./lib/sectionPresets";
 
 const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] }, pageStyles: {} };
 const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
@@ -52,9 +54,11 @@ export default function App() {
   const [activeRoute, setActiveRoute] = useState("/");
   const [selectedElementId, setSelectedElementId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   const loadedIdRef = useRef(null);
   const isMountedRef = useRef(false);
+  const allowNavRef = useRef(false);
 
   const currentElements = siteData.routes[activeRoute] || [];
   const currentPageStyle = getPageStyle(siteData, activeRoute);
@@ -166,7 +170,10 @@ export default function App() {
       })
       .catch((err) => {
         if (ignore) return;
-        if (err.status === 401) return navigate("/login", SESSION_EXPIRED);
+        if (err.status === 401) {
+          allowNavRef.current = true;
+          return navigate("/login", SESSION_EXPIRED);
+        }
         setLoadError(err.message);
         setIsLoading(false);
       });
@@ -175,6 +182,26 @@ export default function App() {
       ignore = true;
     };
   }, [projectId, isNew, navigate, replaceHistory]);
+
+  // Reset navigation bypass once the route param settles (e.g. after creating a new project)
+  useEffect(() => {
+    allowNavRef.current = false;
+  }, [projectId]);
+
+  // Guard browser Back and in-app navigation when there are unsaved changes
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (allowNavRef.current || !isDirty) return false;
+    return currentLocation.pathname !== nextLocation.pathname;
+  });
+
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (window.confirm("Leave without saving? Your unsaved changes will be lost.")) {
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker]);
 
   // Warn before a refresh or tab close discards edits
   useEffect(() => {
@@ -186,6 +213,7 @@ export default function App() {
 
   // Keyboard shortcuts: undo/redo, duplicate, delete, arrow nudge, escape
   useEffect(() => {
+    if (isPreviewOpen) return;
     const handleKeyDown = (e) => {
       if (isEditableTarget(document.activeElement)) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -268,7 +296,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedElementId, activeRoute, undo, redo, setSiteData]);
+  }, [isPreviewOpen, selectedElementId, activeRoute, undo, redo, setSiteData]);
 
   const saveProject = async () => {
     if (!siteData.projectName.trim()) return setSaveError("Give your project a name before saving.");
@@ -285,11 +313,15 @@ export default function App() {
       setSavedData(snapshot); // edits made while saving stay marked as unsaved
       if (isNew) {
         loadedIdRef.current = project._id;
+        allowNavRef.current = true;
         navigate(`/editor/${project._id}`, { replace: true });
       }
     } catch (err) {
       if (!isMountedRef.current) return;
-      if (err.status === 401) return navigate("/login", SESSION_EXPIRED);
+      if (err.status === 401) {
+        allowNavRef.current = true;
+        return navigate("/login", SESSION_EXPIRED);
+      }
       setSaveError(err.message);
     } finally {
       setIsSaving(false);
@@ -298,12 +330,13 @@ export default function App() {
 
   const goToDashboard = () => {
     if (isDirty && !window.confirm("Leave without saving? Your unsaved changes will be lost.")) return;
+    allowNavRef.current = true;
     navigate("/dashboard");
   };
 
   const addElement = (type) => {
     const newElement = {
-      id: `el_${Date.now()}`,
+      id: `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type,
       x: 50,
       y: 50,
@@ -317,6 +350,30 @@ export default function App() {
       },
     }));
     setSelectedElementId(newElement.id);
+  };
+
+  const addSection = (presetId) => {
+    const existing = siteDataRef.current.routes[activeRoute] || [];
+    const currentStyle = getPageStyle(siteDataRef.current, activeRoute);
+    const { elements, nextHeight } = instantiateSection(presetId, existing, currentStyle.height);
+    if (elements.length === 0) return;
+    setSiteData((prev) => {
+      const next = {
+        ...prev,
+        routes: {
+          ...prev.routes,
+          [activeRoute]: [...(prev.routes[activeRoute] || []), ...elements],
+        },
+      };
+      if (nextHeight > currentStyle.height) {
+        next.pageStyles = {
+          ...(prev.pageStyles || {}),
+          [activeRoute]: { ...currentStyle, height: nextHeight },
+        };
+      }
+      return next;
+    });
+    setSelectedElementId(elements[0].id);
   };
 
   const moveLayer = (id, delta) => {
@@ -450,6 +507,7 @@ export default function App() {
         onZoomOut={() => setZoomIndex((i) => Math.max(i - 1, 0))}
         onZoomIn={() => setZoomIndex((i) => Math.min(i + 1, ZOOM_LEVELS.length - 1))}
         onZoomReset={() => setZoomIndex(2)}
+        onPreview={() => setIsPreviewOpen(true)}
       />
 
       {saveError && (
@@ -471,7 +529,12 @@ export default function App() {
             onRename={renameRoute}
             onDelete={deleteRoute}
           />
-          <Sidebar addElement={addElement} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+          <Sidebar
+            addElement={addElement}
+            addSection={addSection}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+          />
           <LayersPanel
             elements={currentElements}
             selectedElementId={selectedElementId}
@@ -511,6 +574,14 @@ export default function App() {
           <LiveCodePanel siteData={siteData} activeRoute={activeRoute} />
         </aside>
       </div>
+
+      {isPreviewOpen && (
+        <PreviewModal
+          siteData={siteData}
+          initialRoute={activeRoute}
+          onClose={() => setIsPreviewOpen(false)}
+        />
+      )}
     </div>
   );
 }

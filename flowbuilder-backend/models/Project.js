@@ -3,13 +3,33 @@ const mongoose = require('mongoose');
 // A single item placed on a page
 const CanvasElementSchema = new mongoose.Schema({
   id: { type: String, required: true },
-  type: { type: String, enum: ['heading', 'paragraph', 'button'], required: true },
+  type: {
+    type: String,
+    enum: ['heading', 'paragraph', 'button', 'box', 'image', 'input', 'divider'],
+    required: true,
+  },
   content: { type: String, default: '' },
   x: { type: Number, required: true },
   y: { type: Number, required: true },
   color: { type: String, default: '#000000' },
   fontSize: { type: Number, default: 20 },
-  linkUrl: { type: String, default: '' }
+  linkUrl: { type: String, default: '' },
+  // Optional fields for sizing and new primitives (no defaults so legacy elements round-trip unchanged)
+  width: { type: Number },
+  height: { type: Number },
+  backgroundColor: { type: String },
+  borderRadius: { type: Number },
+  borderWidth: { type: Number },
+  borderColor: { type: String },
+  imageUrl: { type: String },
+  altText: { type: String },
+  objectFit: { type: String },
+  placeholder: { type: String },
+}, { _id: false });
+
+const PageStyleSchema = new mongoose.Schema({
+  backgroundColor: { type: String, default: '#ffffff' },
+  height: { type: Number, default: 1500 },
 }, { _id: false });
 
 const ProjectSchema = new mongoose.Schema({
@@ -22,6 +42,13 @@ const ProjectSchema = new mongoose.Schema({
     type: Map,
     of: [CanvasElementSchema],
     default: () => ({ '/': [] })
+  },
+
+  // Optional per-route canvas styles (backgroundColor, height)
+  pageStyles: {
+    type: Map,
+    of: PageStyleSchema,
+    default: () => ({})
   }
 }, { timestamps: true });
 

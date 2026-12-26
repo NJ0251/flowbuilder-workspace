@@ -7,9 +7,10 @@ import Canvas from "./components/Canvas";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
 import { api } from "./lib/api";
+import { ELEMENT_DEFAULTS, getPageStyle } from "./lib/elementStyle";
 import { deleteRoute as removeRoute, renameRoute as moveRoute } from "./lib/routes";
 
-const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] } };
+const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] }, pageStyles: {} };
 const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
   const isMountedRef = useRef(false);
 
   const currentElements = siteData.routes[activeRoute] || [];
+  const currentPageStyle = getPageStyle(siteData, activeRoute);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -54,6 +56,7 @@ export default function App() {
         const loaded = {
           projectName: project.projectName,
           routes: { "/": [], ...project.routes },
+          pageStyles: project.pageStyles || {},
         };
         loadedIdRef.current = projectId;
         setSiteData(loaded);
@@ -134,12 +137,9 @@ export default function App() {
     const newElement = {
       id: `el_${Date.now()}`,
       type,
-      content: type === "button" ? "Click Me" : `New ${type}`,
       x: 50,
       y: 50,
-      color: type === "button" ? "#ffffff" : "#000000",
-      fontSize: 20,
-      linkUrl: "",
+      ...ELEMENT_DEFAULTS[type],
     };
     setSiteData((prev) => ({
       ...prev,
@@ -149,6 +149,19 @@ export default function App() {
       },
     }));
     setSelectedElementId(newElement.id);
+  };
+
+  const updatePageStyle = (changes) => {
+    setSiteData((prev) => {
+      const existing = getPageStyle(prev, activeRoute);
+      return {
+        ...prev,
+        pageStyles: {
+          ...(prev.pageStyles || {}),
+          [activeRoute]: { ...existing, ...changes },
+        },
+      };
+    });
   };
 
   const selectRoute = (route) => {
@@ -163,13 +176,32 @@ export default function App() {
 
   const renameRoute = (oldRoute, newRoute) => {
     if (oldRoute === "/" || oldRoute === newRoute) return;
-    setSiteData((prev) => ({ ...prev, routes: moveRoute(prev.routes, oldRoute, newRoute) }));
+    setSiteData((prev) => {
+      const nextPageStyles = { ...(prev.pageStyles || {}) };
+      if (Object.hasOwn(nextPageStyles, oldRoute)) {
+        nextPageStyles[newRoute] = nextPageStyles[oldRoute];
+        delete nextPageStyles[oldRoute];
+      }
+      return {
+        ...prev,
+        routes: moveRoute(prev.routes, oldRoute, newRoute),
+        pageStyles: nextPageStyles,
+      };
+    });
     if (activeRoute === oldRoute) setActiveRoute(newRoute);
   };
 
   const deleteRoute = (route) => {
     if (route === "/") return;
-    setSiteData((prev) => ({ ...prev, routes: removeRoute(prev.routes, route) }));
+    setSiteData((prev) => {
+      const nextPageStyles = { ...(prev.pageStyles || {}) };
+      delete nextPageStyles[route];
+      return {
+        ...prev,
+        routes: removeRoute(prev.routes, route),
+        pageStyles: nextPageStyles,
+      };
+    });
     if (activeRoute === route) {
       setActiveRoute("/");
       setSelectedElementId(null);
@@ -242,6 +274,7 @@ export default function App() {
               elements={currentElements}
               setSiteData={setSiteData}
               activeRoute={activeRoute}
+              pageStyle={currentPageStyle}
               selectedElementId={selectedElementId}
               setSelectedElementId={setSelectedElementId}
             />
@@ -254,6 +287,8 @@ export default function App() {
             setSiteData={setSiteData}
             selectedElementId={selectedElementId}
             activeRoute={activeRoute}
+            pageStyle={currentPageStyle}
+            onUpdatePageStyle={updatePageStyle}
           />
           <LiveCodePanel siteData={siteData} activeRoute={activeRoute} />
         </aside>

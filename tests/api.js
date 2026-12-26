@@ -121,6 +121,26 @@ try {
   r = await call("/project/save", { token: b.token, body: { projectId: legacy._id, projectName: "Legacy", routes } });
   check("old project can be saved", r.status === 200 && r.data.project.routes["/"].length === 2, r);
 
+  // New primitives and pageStyles
+  const primitiveRoutes = {
+    "/": [
+      { id: "b1", type: "box", x: 10, y: 20, width: 240, height: 140, backgroundColor: "#f1f5f9", borderRadius: 8, borderWidth: 1, borderColor: "#cbd5e1", content: "", color: "#0f172a", fontSize: 16, linkUrl: "" },
+      { id: "i1", type: "image", x: 30, y: 40, width: 200, height: 120, imageUrl: "https://example.com/a.png", altText: "Sample", objectFit: "cover", borderRadius: 4, content: "", color: "#64748b", fontSize: 13, linkUrl: "" },
+      { id: "in1", type: "input", x: 50, y: 60, width: 220, height: 40, placeholder: "Email", backgroundColor: "#ffffff", color: "#0f172a", borderColor: "#cbd5e1", borderRadius: 6, fontSize: 14, content: "", linkUrl: "" },
+      { id: "d1", type: "divider", x: 70, y: 80, width: 320, height: 2, backgroundColor: "#cbd5e1", content: "", color: "#000000", fontSize: 14, linkUrl: "" },
+    ],
+  };
+  const pageStyles = { "/": { backgroundColor: "#f8fafc", height: 1800 } };
+  r = await call("/project/save", { token: a.token, body: { projectName: "Primitives", routes: primitiveRoutes, pageStyles } });
+  const primitiveId = r.data.project?._id;
+  check("save accepts new primitives and pageStyles",
+    r.status === 200 && isDeepStrictEqual(r.data.project?.pageStyles, pageStyles) && r.data.project?.routes["/"].length === 4, r);
+  r = await call("/project/save", { token: a.token, body: { projectName: "Bad height", routes: primitiveRoutes, pageStyles: { "/": { height: 20 } } } });
+  check("pageStyles height < 100 -> 400", r.status === 400, r);
+  r = await call("/project/save", { token: a.token, body: { projectName: "Bad route", routes: primitiveRoutes, pageStyles: { "/index": { backgroundColor: "#fff" } } } });
+  check("pageStyles invalid route -> 400", r.status === 400, r);
+  await call(`/project/${primitiveId}`, { token: a.token, method: "DELETE" });
+
   // Deletion
   r = await call(`/project/${id}`, { method: "DELETE" });
   check("delete: no token -> 401", r.status === 401, r);

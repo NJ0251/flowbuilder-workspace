@@ -5,10 +5,15 @@ A visual editor for small multi-page websites. Place headings, paragraphs and bu
 ## Features
 
 - Email and password accounts; each user can only see and edit their own projects
-- 1000 × 1500 canvas with drag and drop, a 10px snap grid and double-click text editing
-- Text, font size, text color and link settings for every element
+- 7 canvas primitives: headings, paragraphs, buttons, boxes/cards, images (with safe placeholder fallback), inputs, and dividers
+- Scrollable canvas (1000px wide, customizable per-route height and background color) with drag-and-drop, 10px snap grid, 8-handle resizing, smart alignment guides, and zoom (`50%`–`150%`)
+- Full style inspector organized into Layout (`X`, `Y`, `W`, `H`, padding), Typography (font family, weight, size, alignment, line height, letter spacing, color), Appearance (fill with transparent toggle, border, radius, shadows, opacity), and Content/Media/Link
+- Layers panel with bring forward / send backward stacking order, lock/unlock, and hide/show (hidden layers stay out of live preview and exported HTML)
+- 50-step Undo/Redo history with coalesced drag/resize steps and keyboard shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`/`Ctrl+Y`, `Ctrl/Cmd+D`, Arrow nudge, `Delete`, `Escape`)
+- One-click section presets (Navbar, Hero Banner, 3-Card Grid, Footer) that insert cleanly as a single undo step
 - Multiple pages per project (`/`, `/about`, …) with rename and delete support (including automatic internal link updates)
-- Manual saving to MongoDB, project deletion from the dashboard, save status and a warning before unsaved work is discarded
+- Interactive multi-page live preview overlay (iframe `srcDoc` with in-preview route navigation and safe external links)
+- Manual saving to MongoDB, project deletion from the dashboard, save status, and unsaved-changes warnings for tab close, refresh, and browser Back / in-app navigation
 - Live HTML preview, copy to clipboard, and ZIP export with one HTML file per page
 
 ## Tech stack
@@ -111,7 +116,6 @@ Project endpoints need an `Authorization: Bearer <token>` header.
 
 - Exported pages use a fixed 1000px layout and don't adapt to small screens.
 - There's no password reset.
-- The browser's Back button leaves the editor without warning about unsaved changes.
 
 ## Author
 

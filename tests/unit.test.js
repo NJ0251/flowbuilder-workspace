@@ -34,6 +34,8 @@ const { generatePageHtml, getZipFilename, resolveHref, routeToFilename } = await
 const { deleteRoute, getRenameRouteError, getRouteError, normalizeRoute, renameRoute } = await import(
   "../flowbuilder-client/src/lib/routes.js"
 );
+const { resolvePreviewLink } = await import("../flowbuilder-client/src/lib/preview.js");
+const { instantiateSection, SECTION_PRESETS } = await import("../flowbuilder-client/src/lib/sectionPresets.js");
 
 const sampleEl = (overrides = {}) => ({
   id: "1",
@@ -459,5 +461,60 @@ describe("routes", () => {
     const next = deleteRoute(routes, "/about");
     assert.deepEqual(Object.keys(next), ["/"]);
     assert.equal(Object.hasOwn(next, "/about"), false);
+  });
+});
+
+describe("preview", () => {
+  const routes = { "/": [], "/about": [], "/product": [] };
+
+  it("resolves internal route links, anchors, external links and drops unsafe schemes", () => {
+    assert.deepEqual(resolvePreviewLink("/about", routes), { kind: "route", route: "/about" });
+    assert.deepEqual(resolvePreviewLink("about.html", routes), { kind: "route", route: "/about" });
+    assert.deepEqual(resolvePreviewLink("product.html#specs", routes), { kind: "route", route: "/product" });
+    assert.deepEqual(resolvePreviewLink("index.html", routes), { kind: "route", route: "/" });
+    assert.deepEqual(resolvePreviewLink("/", routes), { kind: "route", route: "/" });
+    assert.deepEqual(resolvePreviewLink("/missing", routes), { kind: "ignore" });
+    assert.deepEqual(resolvePreviewLink("#section", routes), { kind: "anchor", href: "#section" });
+    assert.deepEqual(resolvePreviewLink("https://example.com", routes), {
+      kind: "external",
+      href: "https://example.com",
+    });
+    assert.deepEqual(resolvePreviewLink("mailto:hi@example.com", routes), {
+      kind: "external",
+      href: "mailto:hi@example.com",
+    });
+    assert.deepEqual(resolvePreviewLink("javascript:alert(1)", routes), { kind: "ignore" });
+  });
+});
+
+describe("sectionPresets", () => {
+  const allowedTypes = new Set(["heading", "paragraph", "button", "box", "image", "input", "divider"]);
+
+  it("generates unique IDs, valid types and canvas-bounded geometry for every preset", () => {
+    assert.deepEqual(
+      SECTION_PRESETS.map((p) => p.id),
+      ["navbar", "hero", "cards", "footer"],
+    );
+
+    const ids = new Set();
+    for (const preset of SECTION_PRESETS) {
+      const { elements, nextHeight } = instantiateSection(preset.id, [], 1500);
+      assert.ok(elements.length > 0);
+      assert.ok(nextHeight >= 1500);
+      for (const el of elements) {
+        assert.ok(allowedTypes.has(el.type));
+        assert.ok(!ids.has(el.id), `duplicate id ${el.id}`);
+        ids.add(el.id);
+        assert.ok(el.x >= 0 && el.x < 1000);
+        assert.ok(el.y >= 0);
+      }
+    }
+  });
+
+  it("stacks new sections below existing elements and expands page height when needed", () => {
+    const existing = [{ id: "e1", type: "box", x: 0, y: 1200, width: 200, height: 250 }];
+    const { elements, nextHeight } = instantiateSection("hero", existing, 1500);
+    assert.ok(elements[0].y >= 1470);
+    assert.ok(nextHeight > 1500);
   });
 });

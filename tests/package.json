@@ -1,0 +1,15 @@
+{
+  "name": "flowbuilder-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run.js",
+    "test:unit": "node --test unit.test.js",
+    "test:api": "node api.js",
+    "test:editor": "node editor.js",
+    "test:export": "node export.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0"
+  }
+}

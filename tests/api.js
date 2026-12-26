@@ -1,0 +1,130 @@
+// Backend API checks: accounts, access control, saving and validation.
+import { spawnSync } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
+import {
+  BACKEND, backendRequire, connectTestDb, createReporter, JWT_SECRET, PASSWORD, startBackend, stop, uniqueEmail,
+} from "./helpers.js";
+
+const PORT = 5055;
+const jwt = backendRequire("jsonwebtoken");
+const { check, fail, finish } = createReporter();
+const emails = [uniqueEmail("api-a"), uniqueEmail("api-b")];
+
+async function call(path, { token, body, method = body ? "POST" : "GET" } = {}) {
+  const response = await fetch(`http://localhost:${PORT}/api${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  });
+  return { status: response.status, data: await response.json().catch(() => null) };
+}
+
+async function createUser(email) {
+  await call("/auth/register", { body: { email, password: PASSWORD } });
+  return (await call("/auth/login", { body: { email, password: PASSWORD } })).data;
+}
+
+const element = (id, type, extra = {}) => ({
+  id, type, content: `x ${id}`, x: 50, y: 60, color: "#112233", fontSize: 24, linkUrl: "", ...extra,
+});
+
+const db = await connectTestDb();
+const liveBefore = await db.liveCounts();
+let server;
+
+try {
+  const noSecret = spawnSync(process.execPath, ["server.js"], {
+    cwd: BACKEND, env: { ...process.env, JWT_SECRET: "", MONGO_URI: db.uri, PORT: String(PORT) }, timeout: 15000,
+  });
+  check("server refuses to start without JWT_SECRET", noSecret.status === 1, noSecret.status);
+
+  server = await startBackend({ port: PORT, uri: db.uri });
+  const [a, b] = await Promise.all(emails.map(createUser));
+  check("register and login return tokens", a.token && b.token, [a.message, b.message]);
+
+  let r = await call("/auth/login", { body: { email: { $ne: null }, password: PASSWORD } });
+  check("query operator as email -> 400", r.status === 400, r);
+  r = await call("/auth/register", { body: { email: "c@example.com" } });
+  check("register without password -> 400", r.status === 400, r);
+
+  // Saving
+  const routes = {
+    "/": [element("1", "heading"), element("2", "button", { linkUrl: "/about" })],
+    "/about": [element("3", "paragraph", { linkUrl: "/" })],
+  };
+  r = await call("/project/save", { token: a.token, body: { projectName: "Demo", routes, userId: b.userId } });
+  const id = r.data.project?._id;
+  check("create returns 200", r.status === 200, r);
+  check("user id in the request body is ignored", r.data.project?.userId === a.userId, r);
+  r = await call("/project", { token: a.token });
+  check("routes and links round-trip exactly", r.data.projects?.length === 1 && isDeepStrictEqual(r.data.projects[0].routes, routes), r);
+
+  const updated = { ...routes, "/": [element("1", "heading", { linkUrl: "https://example.com" })], "/contact": [] };
+  await call("/project/save", { token: a.token, body: { projectId: id, projectName: "Demo 2", routes: updated } });
+  r = await call("/project", { token: a.token });
+  check("update persists without a duplicate",
+    r.data.projects.length === 1 && r.data.projects[0].projectName === "Demo 2" && isDeepStrictEqual(r.data.projects[0].routes, updated), r);
+
+  // Access control
+  const badTokens = {
+    "no token": undefined,
+    "garbage token": "abc",
+    "expired token": jwt.sign({ id: a.userId }, JWT_SECRET, { expiresIn: -5 }),
+    "token signed with the old default secret": jwt.sign({ id: a.userId }, "supersecretkey"),
+  };
+  for (const [name, token] of Object.entries(badTokens)) {
+    const responses = await Promise.all([
+      call("/project", { token }),
+      call("/project/save", { token, body: { projectName: "x", routes } }),
+    ]);
+    check(`${name} -> 401 on list and save`, responses.every(({ status }) => status === 401), responses);
+  }
+  r = await call("/project", { token: b.token });
+  check("other user's list is empty", r.status === 200 && r.data.projects.length === 0, r);
+  r = await call(`/project/${id}`, { token: a.token });
+  check("get one: owner gets the project", r.status === 200 && isDeepStrictEqual(r.data.project.routes, updated), r);
+  r = await call(`/project/${id}`, { token: b.token });
+  check("get one: other user -> 404", r.status === 404, r);
+  r = await call(`/project/${id}`);
+  check("get one: no token -> 401", r.status === 401, r);
+  r = await call("/project/nope", { token: a.token });
+  check("get one: malformed id -> 404", r.status === 404, r);
+  r = await call("/project/save", { token: b.token, body: { projectId: id, projectName: "hacked", routes } });
+  check("save over another user's project -> 404", r.status === 404, r);
+  r = await call(`/project/user/${a.userId}`);
+  check("old public list endpoint is closed", r.status === 401, r);
+  r = await call("/project", { token: a.token });
+  check("project unchanged after the other user's attempt", r.data.projects[0].projectName === "Demo 2", r);
+
+  // Validation
+  const invalid = {
+    "missing routes": { projectName: "x" },
+    "no home route": { projectName: "x", routes: { "/a": [] } },
+    "nested route": { projectName: "x", routes: { "/": [], "/a/b": [] } },
+    "/index route": { projectName: "x", routes: { "/": [], "/index": [] } },
+    "unknown element type": { projectName: "x", routes: { "/": [element("1", "video")] } },
+  };
+  for (const [name, body] of Object.entries(invalid)) {
+    r = await call("/project/save", { token: a.token, body });
+    check(`${name} -> 400`, r.status === 400, r);
+  }
+  r = await call("/project/save", { token: a.token, body: { projectId: "nope", projectName: "x", routes } });
+  check("save with malformed project id -> 404", r.status === 404, r);
+
+  // Projects stored before routes existed
+  await db.projects.insertOne({
+    projectName: "Legacy", userId: b.userId, currentPage: "index", pages: { index: [] }, createdAt: new Date(), updatedAt: new Date(),
+  });
+  r = await call("/project", { token: b.token });
+  const legacy = r.data.projects[0];
+  check("old project loads with an empty home page", isDeepStrictEqual(legacy.routes, { "/": [] }), r);
+  r = await call("/project/save", { token: b.token, body: { projectId: legacy._id, projectName: "Legacy", routes } });
+  check("old project can be saved", r.status === 200 && r.data.project.routes["/"].length === 2, r);
+} catch (error) {
+  fail(error);
+} finally {
+  await stop(server);
+  check("live database counts unchanged", (await db.liveCounts()) === liveBefore);
+  await db.cleanUp(emails);
+}
+finish();

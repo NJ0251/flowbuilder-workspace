@@ -2,6 +2,10 @@ const ELEMENTS = [
   { type: "heading", label: "Heading", icon: "fa-heading" },
   { type: "paragraph", label: "Paragraph", icon: "fa-paragraph" },
   { type: "button", label: "Button", icon: "fa-square" },
+  { type: "box", label: "Box / Card", icon: "fa-regular fa-square" },
+  { type: "image", label: "Image", icon: "fa-image" },
+  { type: "input", label: "Input", icon: "fa-i-cursor" },
+  { type: "divider", label: "Divider", icon: "fa-minus" },
 ];
 
 export default function Sidebar({ addElement, searchTerm, setSearchTerm }) {

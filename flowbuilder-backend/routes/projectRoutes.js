@@ -34,21 +34,47 @@ async function findOwnedProject(projectId, userId) {
   return Project.findOne({ _id: projectId, userId });
 }
 
+function findPageStylesError(pageStyles) {
+  if (pageStyles === undefined || pageStyles === null) return null;
+  if (typeof pageStyles !== 'object' || Array.isArray(pageStyles)) return 'Page styles must be an object.';
+  for (const [path, style] of Object.entries(pageStyles)) {
+    if (!ROUTE_PATTERN.test(path) || path === '/index') return `Invalid page style route: ${path}`;
+    if (!style || typeof style !== 'object' || Array.isArray(style)) return `Invalid page style for ${path}.`;
+    if (style.backgroundColor !== undefined && typeof style.backgroundColor !== 'string') {
+      return `Invalid background color for ${path}.`;
+    }
+    if (style.height !== undefined && (typeof style.height !== 'number' || !Number.isFinite(style.height) || style.height < 100)) {
+      return `Page height for ${path} must be at least 100px.`;
+    }
+  }
+  return null;
+}
+
 // Create a project, or update one the user owns
 router.post('/save', async (req, res) => {
   try {
-    const { projectId, projectName, routes } = req.body || {};
+    const { projectId, projectName, routes, pageStyles } = req.body || {};
 
     const routesError = findRoutesError(routes);
     if (routesError) return res.status(400).json({ success: false, message: routesError });
+
+    const pageStylesError = findPageStylesError(pageStyles);
+    if (pageStylesError) return res.status(400).json({ success: false, message: pageStylesError });
 
     let project;
     if (projectId) {
       project = await findOwnedProject(projectId, req.userId);
       if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
-      project.set({ projectName, routes });
+      const updates = { projectName, routes };
+      if (pageStyles !== undefined) updates.pageStyles = pageStyles;
+      project.set(updates);
     } else {
-      project = new Project({ projectName, routes, userId: req.userId });
+      project = new Project({
+        projectName,
+        routes,
+        ...(pageStyles !== undefined && { pageStyles }),
+        userId: req.userId,
+      });
     }
 
     await project.save();

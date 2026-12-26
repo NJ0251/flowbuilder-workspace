@@ -13,9 +13,8 @@ registerHooks({
   },
 });
 
-const { getElementStyle, getReactStyle, PAGE_HEIGHT, PAGE_WIDTH } = await import(
-  "../flowbuilder-client/src/lib/elementStyle.js"
-);
+const { ELEMENT_DEFAULTS, getElementStyle, getPageStyle, getReactStyle, PAGE_HEIGHT, PAGE_WIDTH, resolveImageSrc } =
+  await import("../flowbuilder-client/src/lib/elementStyle.js");
 const { generatePageHtml, getZipFilename, resolveHref, routeToFilename } = await import(
   "../flowbuilder-client/src/lib/exportHtml.js"
 );
@@ -82,6 +81,60 @@ describe("elementStyle", () => {
     assert.equal(reactStyle.backgroundColor, "#333333");
     assert.equal(reactStyle.borderRadius, "4px");
     assert.equal(reactStyle["font-size"], undefined);
+  });
+
+  it("defaults page styles safely and respects custom values", () => {
+    assert.deepEqual(getPageStyle({}, "/"), { backgroundColor: "#ffffff", height: 1500 });
+    assert.deepEqual(
+      getPageStyle({ pageStyles: { "/": { backgroundColor: "#f8fafc", height: 2200 } } }, "/"),
+      { backgroundColor: "#f8fafc", height: 2200 },
+    );
+    assert.deepEqual(getPageStyle({ pageStyles: { "/": { height: 20 } } }, "/"), {
+      backgroundColor: "#ffffff",
+      height: 1500,
+    });
+  });
+
+  it("validates safe image sources", () => {
+    assert.equal(resolveImageSrc("https://example.com/a.png"), "https://example.com/a.png");
+    assert.equal(resolveImageSrc("//cdn.example.com/a.png"), "https://cdn.example.com/a.png");
+    assert.equal(resolveImageSrc("/assets/logo.png"), "/assets/logo.png");
+    assert.equal(resolveImageSrc("data:image/png;base64,abc123"), "data:image/png;base64,abc123");
+    assert.equal(resolveImageSrc("javascript:alert(1)"), null);
+    assert.equal(resolveImageSrc("data:text/html,<script>1</script>"), null);
+    assert.equal(resolveImageSrc(""), null);
+  });
+
+  it("styles box, image, input and divider primitives", () => {
+    const boxStyle = getElementStyle({ id: "b", type: "box", x: 10, y: 20, ...ELEMENT_DEFAULTS.box });
+    assert.equal(boxStyle.width, "240px");
+    assert.equal(boxStyle.height, "140px");
+    assert.equal(boxStyle["background-color"], "#f1f5f9");
+    assert.equal(boxStyle["border-radius"], "8px");
+
+    const placeholderStyle = getElementStyle({ id: "i1", type: "image", x: 0, y: 0, ...ELEMENT_DEFAULTS.image });
+    assert.equal(placeholderStyle.display, "flex");
+    assert.equal(placeholderStyle.border, "1px dashed #94a3b8");
+
+    const imageStyle = getElementStyle({
+      id: "i2",
+      type: "image",
+      x: 0,
+      y: 0,
+      ...ELEMENT_DEFAULTS.image,
+      imageUrl: "https://example.com/pic.png",
+      objectFit: "contain",
+    });
+    assert.equal(imageStyle.display, "block");
+    assert.equal(imageStyle["object-fit"], "contain");
+
+    const inputStyle = getElementStyle({ id: "in", type: "input", x: 0, y: 0, ...ELEMENT_DEFAULTS.input });
+    assert.equal(inputStyle.height, "40px");
+    assert.equal(inputStyle["background-color"], "#ffffff");
+
+    const dividerStyle = getElementStyle({ id: "d", type: "divider", x: 0, y: 0, ...ELEMENT_DEFAULTS.divider });
+    assert.equal(dividerStyle.width, "320px");
+    assert.equal(dividerStyle.height, "2px");
   });
 });
 
@@ -171,6 +224,58 @@ describe("exportHtml", () => {
     it("renders an empty main page when a route is missing", () => {
       const html = generatePageHtml({ projectName: "Empty", routes: {} }, "/missing");
       assert.match(html, /<main class="page">\n  <\/main>/);
+    });
+
+    it("renders box, image, input, divider and custom pageStyles with escaping", () => {
+      const html = generatePageHtml(
+        {
+          projectName: "Primitives",
+          pageStyles: { "/": { backgroundColor: "#0f172a", height: 1800 } },
+          routes: {
+            "/": [
+              { id: "b1", type: "box", x: 10, y: 10, ...ELEMENT_DEFAULTS.box },
+              { id: "i1", type: "image", x: 20, y: 20, ...ELEMENT_DEFAULTS.image },
+              {
+                id: "i2",
+                type: "image",
+                x: 30,
+                y: 30,
+                ...ELEMENT_DEFAULTS.image,
+                imageUrl: "https://example.com/a.png",
+                altText: `Hero "img" <1>`,
+                linkUrl: "/about",
+              },
+              {
+                id: "i3",
+                type: "image",
+                x: 40,
+                y: 40,
+                ...ELEMENT_DEFAULTS.image,
+                imageUrl: "javascript:alert(1)",
+              },
+              {
+                id: "in1",
+                type: "input",
+                x: 50,
+                y: 50,
+                ...ELEMENT_DEFAULTS.input,
+                placeholder: `Your "email" <here>`,
+              },
+              { id: "d1", type: "divider", x: 60, y: 60, ...ELEMENT_DEFAULTS.divider },
+            ],
+            "/about": [],
+          },
+        },
+        "/",
+      );
+      assert.match(html, /background-color: #0f172a;/);
+      assert.match(html, /height: 1800px;/);
+      assert.match(html, /<div style="[^"]*background-color: #f1f5f9[^"]*"><\/div>/);
+      assert.match(html, />Image placeholder<\/div>/);
+      assert.match(html, /<a href="about\.html" style="[^"]*"><img src="https:\/\/example\.com\/a\.png" alt="Hero &quot;img&quot; &lt;1&gt;"/);
+      assert.doesNotMatch(html, /javascript:alert/);
+      assert.match(html, /<input type="text" placeholder="Your &quot;email&quot; &lt;here&gt;"/);
+      assert.match(html, /<div style="[^"]*height: 2px;[^"]*background-color: #cbd5e1[^"]*"><\/div>/);
     });
   });
 

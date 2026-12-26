@@ -220,6 +220,55 @@ try {
   await alert("Project not found.").waitFor();
   check("unknown project shows message", true);
 
+  // New primitives, resize handle, and Page Settings persistence
+  await page.goto(url);
+  await heading.waitFor();
+  await canvas.click({ position: { x: 700, y: 600 } });
+  await page.getByRole("heading", { name: "Page Settings" }).waitFor();
+  await page.getByLabel("Page background color").fill("#e2e8f0");
+  await page.getByLabel("Page height (px)").fill("1800");
+  check("page settings update canvas background and height",
+    (await canvas.evaluate((el) => el.style.backgroundColor)) === "rgb(226, 232, 240)" &&
+    (await canvas.evaluate((el) => el.style.height)) === "1800px");
+
+  await page.getByLabel("Search elements").fill("Box");
+  await button("Box / Card").click();
+  await page.getByLabel("Search elements").fill("");
+  const boxEl = canvas.locator("[data-element-id]").last();
+  const boxBefore = await boxEl.boundingBox();
+  const seHandle = page.locator('[data-resize-handle="se"]');
+  await seHandle.waitFor();
+  const handleBox = await seHandle.boundingBox();
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x + handleBox.width / 2 + 60, handleBox.y + handleBox.height / 2 + 40, { steps: 5 });
+  await page.mouse.up();
+  const boxAfter = await boxEl.boundingBox();
+  check("resize handle changes width/height without dragging origin",
+    boxAfter.width === boxBefore.width + 60 &&
+    boxAfter.height === boxBefore.height + 40 &&
+    boxAfter.x === boxBefore.x &&
+    boxAfter.y === boxBefore.y, { boxBefore, boxAfter });
+
+  await button("Image").click();
+  check("image without URL shows placeholder", (await canvas.getByText("Image placeholder").count()) === 1);
+  await button("Input").click();
+  await page.getByLabel("Placeholder").fill("Your email");
+  check("input renders placeholder", (await canvas.locator('input[placeholder="Your email"]').count()) === 1);
+  await button("Divider").click();
+  check("divider renders horizontal line",
+    (await canvas.locator("[data-element-id]").last().evaluate((el) => el.style.height)) === "2px");
+
+  await button("Save").click();
+  await status("All changes saved");
+  await page.reload();
+  await heading.waitFor();
+  check("pageStyles and new primitives persist after reload",
+    (await canvas.evaluate((el) => el.style.backgroundColor)) === "rgb(226, 232, 240)" &&
+    (await canvas.evaluate((el) => el.style.height)) === "1800px" &&
+    (await canvas.getByText("Image placeholder").count()) === 1 &&
+    (await canvas.locator('input[placeholder="Your email"]').count()) === 1);
+
   // Route rename & delete (including '/' protection and link rewriting)
   await page.goto(url);
   await heading.waitFor();

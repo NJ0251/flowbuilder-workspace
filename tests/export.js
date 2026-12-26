@@ -99,9 +99,11 @@ try {
 
   const dragSelected = async (dx, dy) => {
     const box = await page.locator("[data-element-id].outline-blue-600").boundingBox();
-    await page.mouse.move(box.x + 8, box.y + 8);
+    const grabX = box.x + Math.min(8, box.width / 2);
+    const grabY = box.y + Math.min(8, box.height / 2);
+    await page.mouse.move(grabX, grabY);
     await page.mouse.down();
-    await page.mouse.move(box.x + 8 + dx, box.y + 8 + dy, { steps: 5 });
+    await page.mouse.move(grabX + dx, grabY + dy, { steps: 5 });
     await page.mouse.up();
   };
   const add = async (type, fields, [dx, dy]) => {
@@ -123,6 +125,18 @@ try {
   await page.keyboard.press("Enter");
   await add("Heading", { Text: "About us" }, [50, 20]);
   await add("Button", { Text: "Home", "Text color": "#f87171", Link: "/" }, [50, 120]);
+  await button("Box / Card").click();
+  await dragSelected(200, 200);
+  await button("Image").click();
+  await dragSelected(200, 380);
+  await button("Input").click();
+  await field("Placeholder").fill("Search...");
+  await dragSelected(500, 200);
+  await button("Divider").click();
+  await dragSelected(50, 320);
+  await page.getByTestId("canvas").click({ position: { x: 800, y: 800 } });
+  await field("Page background color").fill("#f8fafc");
+  await field("Page height (px)").fill("1600");
   await button("Save").click();
   await saved();
   const url = page.url();
@@ -186,6 +200,12 @@ try {
     check(`${file}: text, position, size and style match canvas`,
       exported.length === canvasPages[file].length && differences.length === 0, [differences, canvasPages[file]]);
   }
+  await open("about.html");
+  check("about.html applies custom page background color and height",
+    await site.evaluate(() => {
+      const s = getComputedStyle(document.querySelector(".page"));
+      return s.backgroundColor === "rgb(248, 250, 252)" && s.height === "1600px";
+    }));
   await open("index.html");
   await site.screenshot({ path: path.join(OUTPUT, "exported-site.png") });
   check("no injected script or <b> in export",

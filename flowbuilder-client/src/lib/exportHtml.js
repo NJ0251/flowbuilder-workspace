@@ -1,4 +1,4 @@
-import { getElementStyle, PAGE_HEIGHT, PAGE_WIDTH } from "./elementStyle";
+import { getElementStyle, getPageStyle, PAGE_WIDTH, resolveImageSrc } from "./elementStyle";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ESCAPES[char]);
@@ -31,6 +31,26 @@ function renderElement(el, routes) {
   const resolved = resolveHref(el.linkUrl, routes);
   const href = resolved && escapeHtml(resolved);
 
+  if (el.type === "box") {
+    return href ? `<a href="${href}" style="${style}"></a>` : `<div style="${style}"></div>`;
+  }
+  if (el.type === "divider") {
+    return `<div style="${style}"></div>`;
+  }
+  if (el.type === "input") {
+    const placeholder = escapeHtml(el.placeholder || "");
+    return `<input type="text" placeholder="${placeholder}" style="${style}" />`;
+  }
+  if (el.type === "image") {
+    const safeSrc = resolveImageSrc(el.imageUrl);
+    if (!safeSrc) return `<div style="${style}">Image placeholder</div>`;
+    const alt = escapeHtml(el.altText || "");
+    if (!href) return `<img src="${escapeHtml(safeSrc)}" alt="${alt}" style="${style}" />`;
+    const innerStyle = escapeHtml(
+      `width: 100%; height: 100%; display: block; object-fit: ${el.objectFit || "cover"}; border-radius: ${el.borderRadius ?? 0}px`,
+    );
+    return `<a href="${href}" style="${style}"><img src="${escapeHtml(safeSrc)}" alt="${alt}" style="${innerStyle}" /></a>`;
+  }
   if (el.type === "button") {
     return href ? `<a href="${href}" style="${style}">${text}</a>` : `<button type="button" style="${style}">${text}</button>`;
   }
@@ -40,6 +60,8 @@ function renderElement(el, routes) {
 
 export function generatePageHtml(siteData, route) {
   const elements = siteData.routes[route] || [];
+  const pageStyle = getPageStyle(siteData, route);
+  const bg = escapeHtml(pageStyle.backgroundColor);
   const body = elements.map((el) => `    ${renderElement(el, siteData.routes)}\n`).join("");
 
   return `<!DOCTYPE html>
@@ -49,9 +71,9 @@ export function generatePageHtml(siteData, route) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(siteData.projectName)}</title>
   <style>
-    body { margin: 0; background-color: #ffffff; }
+    body { margin: 0; background-color: ${bg}; }
     a { color: inherit; text-decoration: none; }
-    .page { position: relative; width: ${PAGE_WIDTH}px; height: ${PAGE_HEIGHT}px; margin: 0 auto; }
+    .page { position: relative; width: ${PAGE_WIDTH}px; height: ${pageStyle.height}px; margin: 0 auto; background-color: ${bg}; }
   </style>
 </head>
 <body>

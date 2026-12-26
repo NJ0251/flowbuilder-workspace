@@ -234,6 +234,7 @@ try {
   await page.getByLabel("Search elements").fill("Box");
   await button("Box / Card").click();
   await page.getByLabel("Search elements").fill("");
+  await page.getByLabel("Y (px)").fill("420");
   const boxEl = canvas.locator("[data-element-id]").last();
   const boxBefore = await boxEl.boundingBox();
   const seHandle = page.locator('[data-resize-handle="se"]');
@@ -268,6 +269,48 @@ try {
     (await canvas.evaluate((el) => el.style.height)) === "1800px" &&
     (await canvas.getByText("Image placeholder").count()) === 1 &&
     (await canvas.locator('input[placeholder="Your email"]').count()) === 1);
+
+  // Full Style Inspector: Layout X/Y, Typography, Appearance (shadow/opacity/transparent), and Object fit
+  await heading.click();
+  await page.getByLabel("X (px)").fill("240");
+  await page.getByLabel("Y (px)").fill("160");
+  await page.getByLabel("Padding (px)").fill("14");
+  await page.getByLabel("Font family").selectOption("serif");
+  await page.getByLabel("Font weight").selectOption("800");
+  await page.getByRole("group", { name: "Text align" }).getByRole("button", { name: "center" }).click();
+  await page.getByLabel("Shadow").selectOption("md");
+  await page.getByLabel("Opacity").fill("75");
+  await page.getByRole("button", { name: "Clear" }).click();
+  await canvas.getByText("Image placeholder").click();
+  await page.getByLabel("Object fit").selectOption("contain");
+  await button("Save").click();
+  await status("All changes saved");
+  await page.reload();
+  await heading.waitFor();
+  const hStyles = await heading.evaluate((el) => ({
+    left: el.style.left,
+    top: el.style.top,
+    padding: el.style.padding,
+    fontFamily: el.style.fontFamily,
+    fontWeight: el.style.fontWeight,
+    textAlign: el.style.textAlign,
+    boxShadow: el.style.boxShadow,
+    opacity: el.style.opacity,
+    backgroundColor: el.style.backgroundColor,
+  }));
+  check("style inspector updates persist after reload",
+    hStyles.left === "240px" &&
+    hStyles.top === "160px" &&
+    hStyles.padding === "14px" &&
+    hStyles.fontFamily.includes("Georgia") &&
+    hStyles.fontWeight === "800" &&
+    hStyles.textAlign === "center" &&
+    hStyles.boxShadow.includes("rgba(0, 0, 0, 0.16)") &&
+    hStyles.opacity === "0.75" &&
+    hStyles.backgroundColor === "transparent", hStyles);
+  await canvas.getByText("Image placeholder").click();
+  check("image objectFit persists in inspector after reload",
+    (await page.getByLabel("Object fit").inputValue()) === "contain");
 
   // Route rename & delete (including '/' protection and link rewriting)
   await page.goto(url);

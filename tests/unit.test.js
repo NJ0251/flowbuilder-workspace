@@ -13,8 +13,21 @@ registerHooks({
   },
 });
 
-const { ELEMENT_DEFAULTS, getElementStyle, getPageStyle, getReactStyle, PAGE_HEIGHT, PAGE_WIDTH, resolveImageSrc } =
-  await import("../flowbuilder-client/src/lib/elementStyle.js");
+const {
+  ELEMENT_DEFAULTS,
+  getElementStyle,
+  getPageStyle,
+  getReactStyle,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  resolveFontFamily,
+  resolveFontWeight,
+  resolveImageSrc,
+  resolveObjectFit,
+  resolveOpacity,
+  resolveShadow,
+  resolveTextAlign,
+} = await import("../flowbuilder-client/src/lib/elementStyle.js");
 const { generatePageHtml, getZipFilename, resolveHref, routeToFilename } = await import(
   "../flowbuilder-client/src/lib/exportHtml.js"
 );
@@ -135,6 +148,54 @@ describe("elementStyle", () => {
     const dividerStyle = getElementStyle({ id: "d", type: "divider", x: 0, y: 0, ...ELEMENT_DEFAULTS.divider });
     assert.equal(dividerStyle.width, "320px");
     assert.equal(dividerStyle.height, "2px");
+  });
+
+  it("whitelists typography, shadow, opacity and objectFit presets", () => {
+    assert.equal(resolveFontFamily("serif"), "Georgia, 'Times New Roman', serif");
+    assert.equal(resolveFontFamily("mono"), "'Courier New', Courier, monospace");
+    assert.equal(resolveFontFamily("evil; background: url(x)"), "Arial, Helvetica, sans-serif");
+    assert.equal(resolveFontWeight("800", "400"), "800");
+    assert.equal(resolveFontWeight("999;color:red", "400"), "400");
+    assert.equal(resolveTextAlign("right", "left"), "right");
+    assert.equal(resolveTextAlign("invalid;x", "left"), "left");
+    assert.equal(resolveObjectFit("contain"), "contain");
+    assert.equal(resolveObjectFit("invalid;x"), "cover");
+    assert.equal(resolveShadow("none"), null);
+    assert.equal(resolveShadow("sm"), "0 1px 3px rgba(0, 0, 0, 0.12)");
+    assert.equal(resolveShadow("md"), "0 4px 12px rgba(0, 0, 0, 0.16)");
+    assert.equal(resolveShadow("lg"), "0 10px 25px rgba(0, 0, 0, 0.22)");
+    assert.equal(resolveShadow("0 0 1px red; content: x"), null);
+    assert.equal(resolveOpacity(1), null);
+    assert.equal(resolveOpacity(undefined), null);
+    assert.equal(resolveOpacity(0.65), "0.65");
+    assert.equal(resolveOpacity(-2), "0");
+    assert.equal(resolveOpacity(2), null);
+  });
+
+  it("applies typography, spacing, transparent background, shadow and opacity styles", () => {
+    const styled = getElementStyle(
+      sampleEl({
+        type: "button",
+        fontFamily: "serif",
+        fontWeight: "600",
+        textAlign: "right",
+        lineHeight: 1.8,
+        letterSpacing: 1.5,
+        padding: 12,
+        backgroundColor: "transparent",
+        opacity: 0.75,
+        boxShadow: "md",
+      }),
+    );
+    assert.equal(styled["font-family"], "Georgia, 'Times New Roman', serif");
+    assert.equal(styled["font-weight"], "600");
+    assert.equal(styled["text-align"], "right");
+    assert.equal(styled["line-height"], "1.8");
+    assert.equal(styled["letter-spacing"], "1.5px");
+    assert.equal(styled.padding, "12px");
+    assert.equal(styled["background-color"], "transparent");
+    assert.equal(styled.opacity, "0.75");
+    assert.equal(styled["box-shadow"], "0 4px 12px rgba(0, 0, 0, 0.16)");
   });
 });
 
@@ -276,6 +337,44 @@ describe("exportHtml", () => {
       assert.doesNotMatch(html, /javascript:alert/);
       assert.match(html, /<input type="text" placeholder="Your &quot;email&quot; &lt;here&gt;"/);
       assert.match(html, /<div style="[^"]*height: 2px;[^"]*background-color: #cbd5e1[^"]*"><\/div>/);
+    });
+
+    it("exports whitelisted font, shadow, opacity, padding and transparent fill safely", () => {
+      const html = generatePageHtml(
+        {
+          projectName: "Styled",
+          routes: {
+            "/": [
+              sampleEl({
+                type: "heading",
+                content: "Styled heading",
+                fontFamily: "mono",
+                fontWeight: "800",
+                textAlign: "center",
+                padding: 16,
+                backgroundColor: "transparent",
+                opacity: 0.5,
+                boxShadow: "lg",
+              }),
+              sampleEl({
+                type: "paragraph",
+                content: "Unsafe fallback",
+                fontFamily: "url(evil)",
+                boxShadow: "0 0 1px red;background:url(evil)",
+              }),
+            ],
+          },
+        },
+        "/",
+      );
+      assert.match(html, /font-family: &#39;Courier New&#39;, Courier, monospace/);
+      assert.match(html, /font-weight: 800/);
+      assert.match(html, /text-align: center/);
+      assert.match(html, /padding: 16px/);
+      assert.match(html, /background-color: transparent/);
+      assert.match(html, /opacity: 0\.5/);
+      assert.match(html, /box-shadow: 0 10px 25px rgba\(0, 0, 0, 0\.22\)/);
+      assert.doesNotMatch(html, /url\(evil\)/);
     });
   });
 

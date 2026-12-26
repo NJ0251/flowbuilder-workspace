@@ -25,6 +25,14 @@ const CanvasElementSchema = new mongoose.Schema({
   altText: { type: String },
   objectFit: { type: String },
   placeholder: { type: String },
+  fontFamily: { type: String },
+  fontWeight: { type: String },
+  textAlign: { type: String },
+  lineHeight: { type: Number },
+  letterSpacing: { type: Number },
+  padding: { type: Number },
+  opacity: { type: Number },
+  boxShadow: { type: String },
 }, { _id: false });
 
 const PageStyleSchema = new mongoose.Schema({

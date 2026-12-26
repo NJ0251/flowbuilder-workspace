@@ -19,6 +19,9 @@ const { getElementStyle, getReactStyle, PAGE_HEIGHT, PAGE_WIDTH } = await import
 const { generatePageHtml, getZipFilename, resolveHref, routeToFilename } = await import(
   "../flowbuilder-client/src/lib/exportHtml.js"
 );
+const { deleteRoute, getRenameRouteError, getRouteError, normalizeRoute, renameRoute } = await import(
+  "../flowbuilder-client/src/lib/routes.js"
+);
 
 const sampleEl = (overrides = {}) => ({
   id: "1",
@@ -177,5 +180,62 @@ describe("exportHtml", () => {
       assert.equal(getZipFilename("  --Demo 2--  "), "demo-2.zip");
       assert.equal(getZipFilename("!!!"), "site.zip");
     });
+  });
+});
+
+describe("routes", () => {
+  it("normalizes routes and validates rename input", () => {
+    const routes = { "/": [], "/about": [], "/contact": [] };
+    assert.equal(normalizeRoute("  About "), "/about");
+    assert.equal(getRouteError("/index", routes), "/index is reserved for the home page.");
+    assert.equal(getRenameRouteError("company", "/about", routes), "Path must start with /.");
+    assert.equal(getRenameRouteError("/my page", "/about", routes), "Spaces are not allowed.");
+    assert.equal(getRenameRouteError("/contact", "/about", routes), "That route already exists.");
+    assert.equal(getRenameRouteError("/", "/about", routes), "Enter a name, such as /about.");
+    assert.equal(getRenameRouteError("/about", "/about", routes), null);
+    assert.equal(getRenameRouteError("/Company", "/about", routes), null);
+  });
+
+  it("renames a route in place, protects '/', and rewrites matching linkUrls across all routes", () => {
+    const routes = {
+      "/": [
+        sampleEl({ id: "1", linkUrl: "/about" }),
+        sampleEl({ id: "2", linkUrl: "/About/?ref=nav#top" }),
+        sampleEl({ id: "3", linkUrl: "about" }),
+        sampleEl({ id: "4", linkUrl: "https://example.com/about" }),
+        sampleEl({ id: "5", linkUrl: "example.com/about" }),
+        sampleEl({ id: "6", linkUrl: "/about-us" }),
+        sampleEl({ id: "7", linkUrl: "mailto:about@example.com" }),
+      ],
+      "/about": [sampleEl({ id: "8", linkUrl: "/about" })],
+      "/contact": [sampleEl({ id: "9", linkUrl: "/about#form" })],
+    };
+
+    assert.equal(renameRoute(routes, "/", "/home"), routes);
+
+    const renamed = renameRoute(routes, "/about", "/company");
+    assert.deepEqual(Object.keys(renamed), ["/", "/company", "/contact"]);
+    assert.deepEqual(
+      renamed["/"].map((el) => el.linkUrl),
+      [
+        "/company",
+        "/company?ref=nav#top",
+        "/company",
+        "https://example.com/about",
+        "example.com/about",
+        "/about-us",
+        "mailto:about@example.com",
+      ],
+    );
+    assert.equal(renamed["/company"][0].linkUrl, "/company");
+    assert.equal(renamed["/contact"][0].linkUrl, "/company#form");
+  });
+
+  it("deletes a non-root route and protects '/'", () => {
+    const routes = { "/": [sampleEl({ id: "1" })], "/about": [sampleEl({ id: "2" })] };
+    assert.equal(deleteRoute(routes, "/"), routes);
+    const next = deleteRoute(routes, "/about");
+    assert.deepEqual(Object.keys(next), ["/"]);
+    assert.equal(Object.hasOwn(next, "/about"), false);
   });
 });

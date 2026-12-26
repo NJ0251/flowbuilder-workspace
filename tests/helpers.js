@@ -104,11 +104,15 @@ export async function startBackend(options) {
 
 export async function startClient({ port, apiPort }) {
   let logs = "";
-  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(port), "--strictPort"], {
-    cwd: CLIENT,
-    env: { ...process.env, VITE_API_URL: `http://localhost:${apiPort}` },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    ["node_modules/vite/bin/vite.js", "--port", String(port), "--strictPort", "--bypass-lock"],
+    {
+      cwd: CLIENT,
+      env: { ...process.env, VITE_API_URL: `http://localhost:${apiPort}` },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   child.stdout.on("data", (data) => (logs += data));
   child.stderr.on("data", (data) => (logs += data));
   await waitUntilUp(`http://localhost:${port}/`, child, () => logs);

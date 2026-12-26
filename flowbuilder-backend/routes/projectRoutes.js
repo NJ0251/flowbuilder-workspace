@@ -79,4 +79,16 @@ router.get('/:projectId', async (req, res) => {
   }
 });
 
+// Delete one project the user owns
+router.delete('/:projectId', async (req, res) => {
+  try {
+    const project = await findOwnedProject(req.params.projectId, req.userId);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found.' });
+    await project.deleteOne();
+    res.json({ success: true, deletedProjectId: String(project._id) });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 module.exports = router;

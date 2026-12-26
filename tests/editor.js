@@ -220,6 +220,74 @@ try {
   await alert("Project not found.").waitFor();
   check("unknown project shows message", true);
 
+  // Route rename & delete (including '/' protection and link rewriting)
+  await page.goto(url);
+  await heading.waitFor();
+  check("home route '/' cannot be renamed or deleted",
+    (await page.getByRole("button", { name: "Rename /", exact: true }).count()) === 0 &&
+    (await page.getByRole("button", { name: "Delete /", exact: true }).count()) === 0);
+
+  await button("/about").click();
+  await paragraph.waitFor();
+  await page.getByRole("button", { name: "Rename /about", exact: true }).click();
+  const renameInput = page.getByLabel("Rename page path");
+  for (const [badPath, message] of [
+    ["company", "must start with /"],
+    ["/my page", "Spaces"],
+    ["/", "Enter a name"],
+    ["/index", "reserved"],
+  ]) {
+    await renameInput.fill(badPath);
+    await page.keyboard.press("Enter");
+    check(`rename "${badPath}" rejected inline`, (await alert(message).count()) === 1);
+  }
+  await renameInput.fill("/company");
+  await page.keyboard.press("Enter");
+  await button("/company").waitFor();
+  check("active route updated to /company and marked unsaved",
+    (await button("/company").getAttribute("aria-current")) === "page");
+  await status("Unsaved changes");
+  await button("/").click();
+  check("linkUrl rewritten from /about to /company",
+    (await canvas.getByTitle("Links to: /company").count()) === 1);
+
+  // Delete route with elements: cancel keeps it, accept removes it and falls back to '/'
+  await button("/company").click();
+  await paragraph.waitFor();
+  await paragraph.click();
+  acceptDialogs = false;
+  dialogs.length = 0;
+  await page.getByRole("button", { name: "Delete /company", exact: true }).click();
+  check("deleting route with elements asks confirmation", dialogs.length === 1 && (await button("/company").count()) === 1, dialogs);
+  acceptDialogs = true;
+  dialogs.length = 0;
+  await page.getByRole("button", { name: "Delete /company", exact: true }).click();
+  await heading.waitFor();
+  check("deleting active route falls back to '/' and removes route",
+    dialogs.length === 1 &&
+    (await button("/company").count()) === 0 &&
+    (await button("/").getAttribute("aria-current")) === "page", dialogs);
+  await status("Unsaved changes");
+
+  // Save so dashboard navigation doesn't warn, then verify Dashboard project deletion on "Legacy"
+  await button("Save").click();
+  await status("All changes saved");
+  await page.getByLabel("Back to dashboard").click();
+  await page.getByText("Legacy").waitFor();
+  acceptDialogs = false;
+  dialogs.length = 0;
+  await page.getByRole("button", { name: "Delete Legacy", exact: true }).click();
+  check("cancel delete on dashboard keeps project and stays on dashboard",
+    dialogs.length === 1 && page.url().endsWith("/dashboard") && (await page.getByText("Legacy").count()) === 1, dialogs);
+  acceptDialogs = true;
+  dialogs.length = 0;
+  await page.getByRole("button", { name: "Delete Legacy", exact: true }).click();
+  await page.waitForFunction(() => !document.body.innerText.includes("Legacy"));
+  check("confirm delete on dashboard removes project from UI and DB without opening editor",
+    dialogs.length === 1 &&
+    page.url().endsWith("/dashboard") &&
+    (await db.projects.countDocuments({ userId, projectName: "Legacy" })) === 0, dialogs);
+
   // Expired sessions
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const setToken = (value) => page.evaluate((v) => localStorage.setItem("token", v), value);

@@ -7,8 +7,8 @@ A visual editor for small multi-page websites. Place headings, paragraphs and bu
 - Email and password accounts; each user can only see and edit their own projects
 - 1000 × 1500 canvas with drag and drop, a 10px snap grid and double-click text editing
 - Text, font size, text color and link settings for every element
-- Multiple pages per project (`/`, `/about`, …)
-- Manual saving to MongoDB, with save status and a warning before unsaved work is discarded
+- Multiple pages per project (`/`, `/about`, …) with rename and delete support (including automatic internal link updates)
+- Manual saving to MongoDB, project deletion from the dashboard, save status and a warning before unsaved work is discarded
 - Live HTML preview, copy to clipboard, and ZIP export with one HTML file per page
 
 ## Tech stack
@@ -104,11 +104,11 @@ Project endpoints need an `Authorization: Bearer <token>` header.
 | POST | `/api/auth/login` | Log in and get a token (valid for 7 days) |
 | GET | `/api/project` | List your projects |
 | GET | `/api/project/:projectId` | Get one of your projects |
+| DELETE | `/api/project/:projectId` | Delete one of your projects |
 | POST | `/api/project/save` | Create a project, or update it when `projectId` is sent |
 
 ## Current limits
 
-- Projects can't be deleted, and pages can't be renamed or deleted.
 - Exported pages use a fixed 1000px layout and don't adapt to small screens.
 - There's no password reset.
 - The browser's Back button leaves the editor without warning about unsaved changes.

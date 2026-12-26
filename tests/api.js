@@ -120,6 +120,23 @@ try {
   check("old project loads with an empty home page", isDeepStrictEqual(legacy.routes, { "/": [] }), r);
   r = await call("/project/save", { token: b.token, body: { projectId: legacy._id, projectName: "Legacy", routes } });
   check("old project can be saved", r.status === 200 && r.data.project.routes["/"].length === 2, r);
+
+  // Deletion
+  r = await call(`/project/${id}`, { method: "DELETE" });
+  check("delete: no token -> 401", r.status === 401, r);
+  r = await call("/project/nope", { token: a.token, method: "DELETE" });
+  check("delete: malformed id -> 404", r.status === 404, r);
+  r = await call(`/project/${id}`, { token: b.token, method: "DELETE" });
+  check("delete: other user -> 404", r.status === 404, r);
+  r = await call(`/project/${id}`, { token: a.token });
+  check("delete: project still exists after other user's attempt", r.status === 200, r);
+  r = await call(`/project/${id}`, { token: a.token, method: "DELETE" });
+  check("delete: owner succeeds with deletedProjectId",
+    r.status === 200 && r.data.success === true && r.data.deletedProjectId === id, r);
+  r = await call(`/project/${id}`, { token: a.token });
+  check("delete: deleted project returns 404", r.status === 404, r);
+  r = await call("/project", { token: a.token });
+  check("delete: project removed from owner's list", r.status === 200 && r.data.projects.length === 0, r);
 } catch (error) {
   fail(error);
 } finally {

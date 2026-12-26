@@ -9,6 +9,8 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState(null); // null until loaded
   const [error, setError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -34,6 +36,26 @@ export default function Dashboard() {
     navigate("/");
   };
 
+  const handleDelete = async (e, project) => {
+    e.stopPropagation();
+    if (!window.confirm(`Delete "${project.projectName}"? This cannot be undone.`)) return;
+
+    setDeletingId(project._id);
+    setDeleteError("");
+    try {
+      await api(`/api/project/${project._id}`, { method: "DELETE" });
+      setProjects((prev) => prev.filter((p) => p._id !== project._id));
+    } catch (err) {
+      if (err.status === 401) {
+        navigate("/login", { replace: true, state: { sessionExpired: true } });
+      } else {
+        setDeleteError(err.message);
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -57,6 +79,20 @@ export default function Dashboard() {
           </p>
         )}
 
+        {deleteError && (
+          <div role="alert" className="mb-4 flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <span><strong className="font-semibold">Couldn't delete project.</strong> {deleteError}</span>
+            <button
+              type="button"
+              onClick={() => setDeleteError("")}
+              aria-label="Dismiss error"
+              className="cursor-pointer px-2 text-red-700 hover:text-red-900"
+            >
+              <i aria-hidden="true" className="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        )}
+
         {!projects && !error && <p role="status" className="text-sm text-slate-500">Loading projects…</p>}
 
         {projects?.length === 0 && (
@@ -71,9 +107,10 @@ export default function Dashboard() {
           <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
             {projects.map((project) => {
               const pageCount = Object.keys(project.routes).length;
+              const isDeleting = deletingId === project._id;
               return (
-                <li key={project._id}>
-                  <Link to={`/editor/${project._id}`} className="flex items-center justify-between gap-6 px-5 py-4 hover:bg-slate-50">
+                <li key={project._id} className="flex items-center justify-between gap-4 hover:bg-slate-50">
+                  <Link to={`/editor/${project._id}`} className="flex min-w-0 flex-1 items-center justify-between gap-6 px-5 py-4">
                     <span className="min-w-0">
                       <span className="block truncate text-base font-medium">{project.projectName}</span>
                       <span className="text-sm text-slate-500">{pageCount} {pageCount === 1 ? "page" : "pages"}</span>
@@ -82,6 +119,15 @@ export default function Dashboard() {
                       Updated {new Date(project.updatedAt).toLocaleDateString()}
                     </span>
                   </Link>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={(e) => handleDelete(e, project)}
+                    aria-label={`Delete ${project.projectName}`}
+                    className="mr-4 shrink-0 cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isDeleting ? "Deleting…" : "Delete"}
+                  </button>
                 </li>
               );
             })}

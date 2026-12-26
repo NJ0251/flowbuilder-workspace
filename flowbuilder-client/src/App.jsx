@@ -7,6 +7,7 @@ import Canvas from "./components/Canvas";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
 import { api } from "./lib/api";
+import { deleteRoute as removeRoute, renameRoute as moveRoute } from "./lib/routes";
 
 const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] } };
 const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
@@ -160,6 +161,21 @@ export default function App() {
     selectRoute(route);
   };
 
+  const renameRoute = (oldRoute, newRoute) => {
+    if (oldRoute === "/" || oldRoute === newRoute) return;
+    setSiteData((prev) => ({ ...prev, routes: moveRoute(prev.routes, oldRoute, newRoute) }));
+    if (activeRoute === oldRoute) setActiveRoute(newRoute);
+  };
+
+  const deleteRoute = (route) => {
+    if (route === "/") return;
+    setSiteData((prev) => ({ ...prev, routes: removeRoute(prev.routes, route) }));
+    if (activeRoute === route) {
+      setActiveRoute("/");
+      setSelectedElementId(null);
+    }
+  };
+
   if (isLoading || loadError) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 bg-slate-50 text-sm text-slate-600">
@@ -208,7 +224,14 @@ export default function App() {
 
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
-          <RouteList routes={siteData.routes} activeRoute={activeRoute} onSelect={selectRoute} onAdd={addRoute} />
+          <RouteList
+            routes={siteData.routes}
+            activeRoute={activeRoute}
+            onSelect={selectRoute}
+            onAdd={addRoute}
+            onRename={renameRoute}
+            onDelete={deleteRoute}
+          />
           <Sidebar addElement={addElement} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
         </aside>
 

@@ -1,4 +1,4 @@
-import { getElementStyle, getPageStyle, PAGE_WIDTH, resolveImageSrc } from "./elementStyle";
+import { getElementStyle, getPageStyle, PAGE_WIDTH, resolveImageSrc, resolveObjectFit } from "./elementStyle";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ESCAPES[char]);
@@ -47,7 +47,7 @@ function renderElement(el, routes) {
     const alt = escapeHtml(el.altText || "");
     if (!href) return `<img src="${escapeHtml(safeSrc)}" alt="${alt}" style="${style}" />`;
     const innerStyle = escapeHtml(
-      `width: 100%; height: 100%; display: block; object-fit: ${el.objectFit || "cover"}; border-radius: ${el.borderRadius ?? 0}px`,
+      `width: 100%; height: 100%; display: block; object-fit: ${resolveObjectFit(el.objectFit)}; border-radius: ${el.borderRadius ?? 0}px`,
     );
     return `<a href="${href}" style="${style}"><img src="${escapeHtml(safeSrc)}" alt="${alt}" style="${innerStyle}" /></a>`;
   }

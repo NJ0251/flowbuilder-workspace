@@ -1,43 +1,40 @@
-import { TEXT_TYPES } from "../lib/elementStyle";
+import { cloneElement, useId } from "react";
+import {
+  FONT_FAMILY_OPTIONS,
+  FONT_WEIGHT_OPTIONS,
+  OBJECT_FIT_OPTIONS,
+  PAGE_WIDTH,
+  SHADOW_OPTIONS,
+  TEXT_ALIGN_OPTIONS,
+  TEXT_TYPES,
+  TYPOGRAPHY_TYPES,
+} from "../lib/elementStyle";
 
-const INPUT = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs outline-none placeholder:text-slate-400 focus:border-blue-600";
-const COLOR = "h-8 w-full cursor-pointer rounded-md border border-slate-300 bg-white p-1 outline-none focus:border-blue-600";
+const INPUT =
+  "w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs outline-none placeholder:text-slate-400 focus:border-blue-600";
+const COLOR =
+  "h-8 w-full cursor-pointer rounded-md border border-slate-300 bg-white p-1 outline-none focus:border-blue-600";
 
 function Field({ label, children }) {
+  const id = useId();
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function SizeFields({ selected, updateElement, minHeight = 1 }) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <Field label="Width (px)">
-        <input
-          type="number"
-          min="1"
-          placeholder="Auto"
-          value={selected.width ?? ""}
-          onChange={(e) => updateElement("width", e.target.value === "" ? undefined : Number(e.target.value))}
-          className={INPUT}
-        />
-      </Field>
-      <Field label="Height (px)">
-        <input
-          type="number"
-          min={minHeight}
-          placeholder="Auto"
-          value={selected.height ?? ""}
-          onChange={(e) => updateElement("height", e.target.value === "" ? undefined : Number(e.target.value))}
-          className={INPUT}
-        />
-      </Field>
+    <div className="block">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-600">{label}</label>
+      {cloneElement(children, { id })}
     </div>
   );
 }
+
+function Section({ title, children }) {
+  return (
+    <div className="space-y-2.5 border-t border-slate-100 pt-3 first:border-t-0 first:pt-0">
+      <h3 className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
 
 export default function PropertyInspector({
   elements,
@@ -66,6 +63,31 @@ export default function PropertyInspector({
       },
     }));
   };
+
+  const updateNumberOrClear = (field, raw, min = 0) => {
+    if (raw === "") return updateElement(field, undefined);
+    const num = Number(raw);
+    if (Number.isFinite(num)) updateElement(field, Math.max(min, num));
+  };
+
+  const defaultBg =
+    selected?.type === "button"
+      ? "#333333"
+      : selected?.type === "input"
+        ? "#ffffff"
+        : selected?.type === "box" || selected?.type === "image"
+          ? "#f1f5f9"
+          : selected?.type === "divider"
+            ? "#cbd5e1"
+            : "#ffffff";
+
+  const isTransparent = selected?.backgroundColor === "transparent";
+  const colorPickerBg = isTransparent ? "#ffffff" : selected?.backgroundColor || defaultBg;
+  const defaultWeight = selected?.type === "heading" ? "700" : "400";
+  const defaultAlign = selected?.type === "button" ? "center" : "left";
+  const defaultLineHeight = selected?.type === "heading" ? 1.2 : selected?.type === "input" ? 1.2 : 1.5;
+  const opacityPercent = Math.round(clamp(Number(selected?.opacity ?? 1), 0, 1) * 100);
+  const minHeight = selected?.type === "divider" ? 1 : 10;
 
   return (
     <section className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -103,77 +125,207 @@ export default function PropertyInspector({
         </div>
       ) : (
         <div className="space-y-3">
-          {TEXT_TYPES.has(selected.type) && (
-            <>
-              <Field label="Text">
+          <Section title="Layout">
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="X (px)">
                 <input
-                  type="text"
-                  value={selected.content}
-                  onChange={(e) => updateElement("content", e.target.value)}
+                  type="number"
+                  min="0"
+                  max={PAGE_WIDTH - 20}
+                  value={selected.x}
+                  onChange={(e) => {
+                    const num = Number(e.target.value);
+                    if (Number.isFinite(num)) updateElement("x", clamp(num, 0, PAGE_WIDTH - 20));
+                  }}
                   className={INPUT}
                 />
               </Field>
-              <Field label="Font size (px)">
+              <Field label="Y (px)">
+                <input
+                  type="number"
+                  min="0"
+                  max={Math.max(pageStyle.height - 20, 0)}
+                  value={selected.y}
+                  onChange={(e) => {
+                    const num = Number(e.target.value);
+                    if (Number.isFinite(num)) updateElement("y", clamp(num, 0, Math.max(pageStyle.height - 20, 0)));
+                  }}
+                  className={INPUT}
+                />
+              </Field>
+              <Field label="Width (px)">
                 <input
                   type="number"
                   min="1"
-                  value={selected.fontSize}
-                  onChange={(e) => updateElement("fontSize", Number(e.target.value))}
+                  placeholder="Auto"
+                  value={selected.width ?? ""}
+                  onChange={(e) => updateNumberOrClear("width", e.target.value, 1)}
                   className={INPUT}
                 />
               </Field>
-              <Field label="Text color">
+              <Field label="Height (px)">
                 <input
-                  type="color"
-                  value={selected.color}
-                  onChange={(e) => updateElement("color", e.target.value)}
-                  className={COLOR}
-                />
-              </Field>
-              <SizeFields selected={selected} updateElement={updateElement} />
-              <Field label="Link">
-                <input
-                  type="text"
-                  placeholder="/about or https://…"
-                  value={selected.linkUrl || ""}
-                  onChange={(e) => updateElement("linkUrl", e.target.value)}
+                  type="number"
+                  min={minHeight}
+                  placeholder="Auto"
+                  value={selected.height ?? ""}
+                  onChange={(e) => updateNumberOrClear("height", e.target.value, minHeight)}
                   className={INPUT}
                 />
               </Field>
-            </>
-          )}
+            </div>
+            {selected.type !== "divider" && (
+              <Field label="Padding (px)">
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Default"
+                  value={selected.padding ?? ""}
+                  onChange={(e) => updateNumberOrClear("padding", e.target.value, 0)}
+                  className={INPUT}
+                />
+              </Field>
+            )}
+          </Section>
 
-          {selected.type === "box" && (
-            <>
-              <SizeFields selected={selected} updateElement={updateElement} minHeight={10} />
-              <Field label="Background color">
-                <input
-                  type="color"
-                  value={selected.backgroundColor || "#f1f5f9"}
-                  onChange={(e) => updateElement("backgroundColor", e.target.value)}
-                  className={COLOR}
-                />
+          {TYPOGRAPHY_TYPES.has(selected.type) && (
+            <Section title="Typography">
+              <Field label="Font family">
+                <select
+                  value={selected.fontFamily || "sans"}
+                  onChange={(e) => updateElement("fontFamily", e.target.value)}
+                  className={INPUT}
+                >
+                  {FONT_FAMILY_OPTIONS.map((font) => (
+                    <option key={font.id} value={font.id}>{font.label}</option>
+                  ))}
+                </select>
               </Field>
               <div className="grid grid-cols-2 gap-2">
-                <Field label="Border radius (px)">
-                  <input
-                    type="number"
-                    min="0"
-                    value={selected.borderRadius ?? 8}
-                    onChange={(e) => updateElement("borderRadius", Number(e.target.value))}
+                <Field label="Font weight">
+                  <select
+                    value={String(selected.fontWeight ?? defaultWeight)}
+                    onChange={(e) => updateElement("fontWeight", e.target.value)}
                     className={INPUT}
-                  />
+                  >
+                    {FONT_WEIGHT_OPTIONS.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
                 </Field>
-                <Field label="Border width (px)">
+                <Field label="Font size (px)">
                   <input
                     type="number"
-                    min="0"
-                    value={selected.borderWidth ?? 1}
-                    onChange={(e) => updateElement("borderWidth", Number(e.target.value))}
+                    min="1"
+                    value={selected.fontSize}
+                    onChange={(e) => {
+                      const num = Number(e.target.value);
+                      if (Number.isFinite(num) && num >= 1) updateElement("fontSize", num);
+                    }}
                     className={INPUT}
                   />
                 </Field>
               </div>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-slate-600">Text align</span>
+                <div role="group" aria-label="Text align" className="grid grid-cols-3 gap-1">
+                  {TEXT_ALIGN_OPTIONS.map((align) => {
+                    const active = (selected.textAlign || defaultAlign) === align;
+                    return (
+                      <button
+                        key={align}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateElement("textAlign", align)}
+                        className={`cursor-pointer rounded-md border px-2 py-1 text-xs font-medium capitalize ${
+                          active
+                            ? "border-blue-600 bg-blue-50 text-blue-800"
+                            : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {align}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Line height">
+                  <input
+                    type="number"
+                    min="0.5"
+                    step="0.1"
+                    placeholder={String(defaultLineHeight)}
+                    value={selected.lineHeight ?? ""}
+                    onChange={(e) => updateNumberOrClear("lineHeight", e.target.value, 0.5)}
+                    className={INPUT}
+                  />
+                </Field>
+                <Field label="Letter spacing (px)">
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="0"
+                    value={selected.letterSpacing ?? ""}
+                    onChange={(e) => {
+                      if (e.target.value === "") return updateElement("letterSpacing", undefined);
+                      const num = Number(e.target.value);
+                      if (Number.isFinite(num)) updateElement("letterSpacing", num);
+                    }}
+                    className={INPUT}
+                  />
+                </Field>
+              </div>
+              <Field label="Text color">
+                <input
+                  type="color"
+                  value={selected.color || "#000000"}
+                  onChange={(e) => updateElement("color", e.target.value)}
+                  className={COLOR}
+                />
+              </Field>
+            </Section>
+          )}
+
+          <Section title="Appearance">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="inspector-bg-color" className="text-xs font-medium text-slate-600">
+                  Background color
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={isTransparent}
+                  onClick={() => updateElement("backgroundColor", isTransparent ? undefined : "transparent")}
+                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                    isTransparent
+                      ? "border-blue-600 bg-blue-50 text-blue-800"
+                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {isTransparent ? "Transparent" : "Clear"}
+                </button>
+              </div>
+              <input
+                id="inspector-bg-color"
+                type="color"
+                value={colorPickerBg}
+                onChange={(e) => updateElement("backgroundColor", e.target.value)}
+                className={COLOR}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Border width (px)">
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Default"
+                  value={selected.borderWidth ?? ""}
+                  onChange={(e) => updateNumberOrClear("borderWidth", e.target.value, 0)}
+                  className={INPUT}
+                />
+              </Field>
               <Field label="Border color">
                 <input
                   type="color"
@@ -182,145 +334,119 @@ export default function PropertyInspector({
                   className={COLOR}
                 />
               </Field>
-              <Field label="Link">
-                <input
-                  type="text"
-                  placeholder="/about or https://…"
-                  value={selected.linkUrl || ""}
-                  onChange={(e) => updateElement("linkUrl", e.target.value)}
-                  className={INPUT}
-                />
-              </Field>
-            </>
-          )}
+            </div>
 
-          {selected.type === "image" && (
-            <>
-              <SizeFields selected={selected} updateElement={updateElement} minHeight={10} />
-              <Field label="Image URL">
-                <input
-                  type="text"
-                  placeholder="https://… or data:image/…"
-                  value={selected.imageUrl || ""}
-                  onChange={(e) => updateElement("imageUrl", e.target.value)}
-                  className={INPUT}
-                />
-              </Field>
-              <Field label="Alt text">
-                <input
-                  type="text"
-                  placeholder="Describe the image"
-                  value={selected.altText || ""}
-                  onChange={(e) => updateElement("altText", e.target.value)}
-                  className={INPUT}
-                />
-              </Field>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Object fit">
-                  <select
-                    value={selected.objectFit || "cover"}
-                    onChange={(e) => updateElement("objectFit", e.target.value)}
-                    className={INPUT}
-                  >
-                    <option value="cover">Cover</option>
-                    <option value="contain">Contain</option>
-                    <option value="fill">Fill</option>
-                  </select>
-                </Field>
-                <Field label="Border radius (px)">
-                  <input
-                    type="number"
-                    min="0"
-                    value={selected.borderRadius ?? 0}
-                    onChange={(e) => updateElement("borderRadius", Number(e.target.value))}
-                    className={INPUT}
-                  />
-                </Field>
-              </div>
-              <Field label="Link">
-                <input
-                  type="text"
-                  placeholder="/about or https://…"
-                  value={selected.linkUrl || ""}
-                  onChange={(e) => updateElement("linkUrl", e.target.value)}
-                  className={INPUT}
-                />
-              </Field>
-            </>
-          )}
-
-          {selected.type === "input" && (
-            <>
-              <SizeFields selected={selected} updateElement={updateElement} minHeight={10} />
-              <Field label="Placeholder">
-                <input
-                  type="text"
-                  value={selected.placeholder || ""}
-                  onChange={(e) => updateElement("placeholder", e.target.value)}
-                  className={INPUT}
-                />
-              </Field>
-              <Field label="Font size (px)">
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Border radius (px)">
                 <input
                   type="number"
-                  min="1"
-                  value={selected.fontSize ?? 14}
-                  onChange={(e) => updateElement("fontSize", Number(e.target.value))}
+                  min="0"
+                  placeholder="Default"
+                  value={selected.borderRadius ?? ""}
+                  onChange={(e) => updateNumberOrClear("borderRadius", e.target.value, 0)}
                   className={INPUT}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Background color">
+              <Field label="Shadow">
+                <select
+                  value={selected.boxShadow || "none"}
+                  onChange={(e) => updateElement("boxShadow", e.target.value === "none" ? undefined : e.target.value)}
+                  className={INPUT}
+                >
+                  {SHADOW_OPTIONS.map((shadow) => (
+                    <option key={shadow.id} value={shadow.id}>{shadow.label}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <Field label={`Opacity (${opacityPercent}%)`}>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Opacity"
+                value={opacityPercent}
+                onChange={(e) => {
+                  const value = Number(e.target.value) / 100;
+                  updateElement("opacity", value >= 1 ? undefined : Number(value.toFixed(2)));
+                }}
+                className="w-full cursor-pointer accent-blue-700"
+              />
+            </Field>
+          </Section>
+
+          {selected.type !== "divider" && (
+            <Section title={selected.type === "image" ? "Media & Link" : "Content & Link"}>
+              {TEXT_TYPES.has(selected.type) && (
+                <Field label="Text">
                   <input
-                    type="color"
-                    value={selected.backgroundColor || "#ffffff"}
-                    onChange={(e) => updateElement("backgroundColor", e.target.value)}
-                    className={COLOR}
-                  />
-                </Field>
-                <Field label="Text color">
-                  <input
-                    type="color"
-                    value={selected.color || "#0f172a"}
-                    onChange={(e) => updateElement("color", e.target.value)}
-                    className={COLOR}
-                  />
-                </Field>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Border color">
-                  <input
-                    type="color"
-                    value={selected.borderColor || "#cbd5e1"}
-                    onChange={(e) => updateElement("borderColor", e.target.value)}
-                    className={COLOR}
-                  />
-                </Field>
-                <Field label="Border radius (px)">
-                  <input
-                    type="number"
-                    min="0"
-                    value={selected.borderRadius ?? 6}
-                    onChange={(e) => updateElement("borderRadius", Number(e.target.value))}
+                    type="text"
+                    value={selected.content}
+                    onChange={(e) => updateElement("content", e.target.value)}
                     className={INPUT}
                   />
                 </Field>
-              </div>
-            </>
-          )}
+              )}
 
-          {selected.type === "divider" && (
-            <>
-              <SizeFields selected={selected} updateElement={updateElement} minHeight={1} />
-              <Field label="Background color">
-                <input
-                  type="color"
-                  value={selected.backgroundColor || "#cbd5e1"}
-                  onChange={(e) => updateElement("backgroundColor", e.target.value)}
-                  className={COLOR}
-                />
-              </Field>
-            </>
+              {selected.type === "input" && (
+                <Field label="Placeholder">
+                  <input
+                    type="text"
+                    value={selected.placeholder || ""}
+                    onChange={(e) => updateElement("placeholder", e.target.value)}
+                    className={INPUT}
+                  />
+                </Field>
+              )}
+
+              {selected.type === "image" && (
+                <>
+                  <Field label="Image URL">
+                    <input
+                      type="text"
+                      placeholder="https://… or data:image/…"
+                      value={selected.imageUrl || ""}
+                      onChange={(e) => updateElement("imageUrl", e.target.value)}
+                      className={INPUT}
+                    />
+                  </Field>
+                  <Field label="Alt text">
+                    <input
+                      type="text"
+                      placeholder="Describe the image"
+                      value={selected.altText || ""}
+                      onChange={(e) => updateElement("altText", e.target.value)}
+                      className={INPUT}
+                    />
+                  </Field>
+                  <Field label="Object fit">
+                    <select
+                      value={selected.objectFit || "cover"}
+                      onChange={(e) => updateElement("objectFit", e.target.value)}
+                      className={INPUT}
+                    >
+                      {OBJECT_FIT_OPTIONS.map((fit) => (
+                        <option key={fit} value={fit} className="capitalize">{fit}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
+
+              {selected.type !== "input" && (
+                <Field label="Link">
+                  <input
+                    type="text"
+                    placeholder="/about or https://…"
+                    value={selected.linkUrl || ""}
+                    onChange={(e) => updateElement("linkUrl", e.target.value)}
+                    className={INPUT}
+                  />
+                </Field>
+              )}
+            </Section>
           )}
         </div>
       )}

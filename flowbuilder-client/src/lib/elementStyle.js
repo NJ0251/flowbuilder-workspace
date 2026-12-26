@@ -4,6 +4,31 @@ export const PAGE_HEIGHT = 1500;
 export const DEFAULT_PAGE_STYLE = { backgroundColor: "#ffffff", height: PAGE_HEIGHT };
 
 export const TEXT_TYPES = new Set(["heading", "paragraph", "button"]);
+export const TYPOGRAPHY_TYPES = new Set(["heading", "paragraph", "button", "input"]);
+
+export const FONT_FAMILY_OPTIONS = [
+  { id: "sans", label: "System Sans", css: "Arial, Helvetica, sans-serif" },
+  { id: "serif", label: "Serif", css: "Georgia, 'Times New Roman', serif" },
+  { id: "mono", label: "Monospace", css: "'Courier New', Courier, monospace" },
+];
+const FONT_FAMILIES = Object.fromEntries(FONT_FAMILY_OPTIONS.map((f) => [f.id, f.css]));
+
+export const FONT_WEIGHT_OPTIONS = ["400", "500", "600", "700", "800"];
+const FONT_WEIGHTS = new Set(FONT_WEIGHT_OPTIONS);
+
+export const TEXT_ALIGN_OPTIONS = ["left", "center", "right"];
+const TEXT_ALIGNS = new Set(TEXT_ALIGN_OPTIONS);
+
+export const OBJECT_FIT_OPTIONS = ["cover", "contain", "fill"];
+const OBJECT_FITS = new Set(OBJECT_FIT_OPTIONS);
+
+export const SHADOW_OPTIONS = [
+  { id: "none", label: "None", css: "none" },
+  { id: "sm", label: "Soft", css: "0 1px 3px rgba(0, 0, 0, 0.12)" },
+  { id: "md", label: "Medium", css: "0 4px 12px rgba(0, 0, 0, 0.16)" },
+  { id: "lg", label: "Strong", css: "0 10px 25px rgba(0, 0, 0, 0.22)" },
+];
+const SHADOWS = Object.fromEntries(SHADOW_OPTIONS.map((s) => [s.id, s.css]));
 
 export const ELEMENT_DEFAULTS = {
   heading: { content: "New heading", color: "#000000", fontSize: 20, linkUrl: "" },
@@ -56,6 +81,76 @@ export const ELEMENT_DEFAULTS = {
   },
 };
 
+export function resolveFontFamily(value) {
+  return FONT_FAMILIES[value] || FONT_FAMILIES.sans;
+}
+
+export function resolveFontWeight(value, fallback) {
+  const str = String(value ?? "");
+  return FONT_WEIGHTS.has(str) ? str : fallback;
+}
+
+export function resolveTextAlign(value, fallback) {
+  return TEXT_ALIGNS.has(value) ? value : fallback;
+}
+
+export function resolveObjectFit(value) {
+  return OBJECT_FITS.has(value) ? value : "cover";
+}
+
+export function resolveShadow(value) {
+  return value && value !== "none" && SHADOWS[value] ? SHADOWS[value] : null;
+}
+
+export function resolveOpacity(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  const clamped = Math.min(Math.max(num, 0), 1);
+  return clamped < 1 ? String(clamped) : null;
+}
+
+function resolvePadding(value, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? `${num}px` : fallback;
+}
+
+function resolveLineHeight(value, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? String(num) : fallback;
+}
+
+function resolveLetterSpacing(value) {
+  if (value === undefined || value === null || value === "") return "normal";
+  const num = Number(value);
+  return Number.isFinite(num) ? `${num}px` : "normal";
+}
+
+function resolveBackground(value, fallback) {
+  if (value === "transparent") return "transparent";
+  return value || fallback;
+}
+
+function optionalEffects(el) {
+  const shadow = resolveShadow(el.boxShadow);
+  const opacity = resolveOpacity(el.opacity);
+  return {
+    ...(shadow && { "box-shadow": shadow }),
+    ...(opacity !== null && { opacity }),
+  };
+}
+
+function optionalBorder(el, fallbackWidth, fallbackColor) {
+  const hasWidth = el.borderWidth !== undefined && el.borderWidth !== null;
+  const hasColor = el.borderColor !== undefined && el.borderColor !== null && el.borderColor !== "";
+  if (!hasWidth && !hasColor && fallbackWidth === undefined) return {};
+  const width = hasWidth ? Math.max(0, Number(el.borderWidth) || 0) : fallbackWidth ?? 1;
+  const color = el.borderColor || fallbackColor || "#cbd5e1";
+  return { border: `${width}px solid ${color}` };
+}
+
 export function getPageStyle(siteData, route) {
   const raw = siteData?.pageStyles?.[route];
   const height = Number(raw?.height);
@@ -83,49 +178,58 @@ export function getElementStyle(el) {
     ...(el.width != null && { width: `${el.width}px` }),
     ...(el.height != null && { height: `${el.height}px` }),
   };
+  const effects = optionalEffects(el);
 
   if (el.type === "box") {
-    const borderWidth = el.borderWidth ?? 1;
     return {
       ...base,
       width: `${el.width ?? 240}px`,
       height: `${el.height ?? 140}px`,
       display: "block",
       "box-sizing": "border-box",
+      ...(el.padding != null && { padding: resolvePadding(el.padding, "0px") }),
       color: el.color || "#0f172a",
-      "background-color": el.backgroundColor || "#f1f5f9",
-      border: `${borderWidth}px solid ${el.borderColor || "#cbd5e1"}`,
+      "background-color": resolveBackground(el.backgroundColor, "#f1f5f9"),
+      ...optionalBorder(el, 1, "#cbd5e1"),
       "border-radius": `${el.borderRadius ?? 8}px`,
-      "font-family": "Arial, Helvetica, sans-serif",
+      "font-family": resolveFontFamily(el.fontFamily),
       "font-size": `${el.fontSize ?? 16}px`,
-      "line-height": "1.5",
+      "line-height": resolveLineHeight(el.lineHeight, "1.5"),
+      ...effects,
     };
   }
 
   if (el.type === "image") {
     const hasImage = Boolean(resolveImageSrc(el.imageUrl));
+    const hasCustomBorder = el.borderWidth != null || (el.borderColor != null && el.borderColor !== "");
     return {
       ...base,
       width: `${el.width ?? 240}px`,
       height: `${el.height ?? 160}px`,
       "box-sizing": "border-box",
       "border-radius": `${el.borderRadius ?? 0}px`,
+      ...(el.padding != null && { padding: resolvePadding(el.padding, "0px") }),
       ...(hasImage
         ? {
             display: "block",
-            "object-fit": el.objectFit || "cover",
+            "object-fit": resolveObjectFit(el.objectFit),
+            ...(el.backgroundColor && { "background-color": resolveBackground(el.backgroundColor, "transparent") }),
+            ...(hasCustomBorder && optionalBorder(el, 0, "#cbd5e1")),
           }
         : {
             display: "flex",
             "align-items": "center",
             "justify-content": "center",
-            "background-color": "#f1f5f9",
-            border: "1px dashed #94a3b8",
+            "background-color": resolveBackground(el.backgroundColor, "#f1f5f9"),
+            border: hasCustomBorder
+              ? `${Math.max(0, Number(el.borderWidth) || 0)}px solid ${el.borderColor || "#94a3b8"}`
+              : "1px dashed #94a3b8",
             color: "#64748b",
             "font-family": "Arial, Helvetica, sans-serif",
             "font-size": "13px",
             "line-height": "1.5",
           }),
+      ...effects,
     };
   }
 
@@ -135,14 +239,18 @@ export function getElementStyle(el) {
       width: `${el.width ?? 240}px`,
       height: `${el.height ?? 40}px`,
       "box-sizing": "border-box",
-      padding: "0 12px",
+      padding: resolvePadding(el.padding, "0 12px"),
       color: el.color || "#0f172a",
-      "background-color": el.backgroundColor || "#ffffff",
-      border: `1px solid ${el.borderColor || "#cbd5e1"}`,
+      "background-color": resolveBackground(el.backgroundColor, "#ffffff"),
+      ...optionalBorder(el, 1, "#cbd5e1"),
       "border-radius": `${el.borderRadius ?? 6}px`,
-      "font-family": "Arial, Helvetica, sans-serif",
+      "font-family": resolveFontFamily(el.fontFamily),
       "font-size": `${el.fontSize ?? 14}px`,
-      "line-height": "1.2",
+      "font-weight": resolveFontWeight(el.fontWeight, "400"),
+      "line-height": resolveLineHeight(el.lineHeight, "1.2"),
+      "letter-spacing": resolveLetterSpacing(el.letterSpacing),
+      ...(el.textAlign && { "text-align": resolveTextAlign(el.textAlign, "left") }),
+      ...effects,
     };
   }
 
@@ -152,10 +260,13 @@ export function getElementStyle(el) {
       width: `${el.width ?? 320}px`,
       height: `${el.height ?? 2}px`,
       color: el.color || "#000000",
-      "background-color": el.backgroundColor || "#cbd5e1",
+      "background-color": resolveBackground(el.backgroundColor, "#cbd5e1"),
+      ...(el.borderWidth != null && optionalBorder(el, 0, "#cbd5e1")),
+      ...(el.borderRadius != null && { "border-radius": `${el.borderRadius}px` }),
       "font-family": "Arial, Helvetica, sans-serif",
       "font-size": `${el.fontSize ?? 14}px`,
       "line-height": "1.5",
+      ...effects,
     };
   }
 
@@ -163,19 +274,26 @@ export function getElementStyle(el) {
   const isHeading = el.type === "heading";
   return {
     ...base,
-    padding: isButton ? "8px 16px" : "5px",
+    padding: resolvePadding(el.padding, isButton ? "8px 16px" : "5px"),
     color: el.color,
-    "font-family": "Arial, Helvetica, sans-serif",
+    "font-family": resolveFontFamily(el.fontFamily),
     "font-size": `${el.fontSize}px`,
-    "font-weight": isHeading ? "700" : "400",
-    "line-height": isHeading ? "1.2" : "1.5",
-    "letter-spacing": "normal",
-    "text-align": isButton ? "center" : "left",
-    ...(isButton && {
-      "background-color": "#333333",
-      border: "1px solid #555555",
-      "border-radius": "4px",
-    }),
+    "font-weight": resolveFontWeight(el.fontWeight, isHeading ? "700" : "400"),
+    "line-height": resolveLineHeight(el.lineHeight, isHeading ? "1.2" : "1.5"),
+    "letter-spacing": resolveLetterSpacing(el.letterSpacing),
+    "text-align": resolveTextAlign(el.textAlign, isButton ? "center" : "left"),
+    ...(isButton
+      ? {
+          "background-color": resolveBackground(el.backgroundColor, "#333333"),
+          ...optionalBorder(el, 1, "#555555"),
+          "border-radius": `${el.borderRadius ?? 4}px`,
+        }
+      : {
+          ...(el.backgroundColor && { "background-color": resolveBackground(el.backgroundColor, "transparent") }),
+          ...optionalBorder(el, undefined, "#cbd5e1"),
+          ...(el.borderRadius != null && { "border-radius": `${el.borderRadius}px` }),
+        }),
+    ...effects,
   };
 }
 

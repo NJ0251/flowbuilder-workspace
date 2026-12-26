@@ -32,8 +32,8 @@ const measure = (page, root, selector) =>
         text: el.textContent,
         box: [rect.left - origin.left, rect.top - origin.top, rect.width, rect.height].map(round),
         style: [
-          s.color, s.backgroundColor, s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.padding,
-          s.borderTopWidth, s.borderTopColor, s.borderRadius, s.textAlign,
+          s.color, s.backgroundColor, s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.letterSpacing,
+          s.padding, s.borderTopWidth, s.borderTopColor, s.borderRadius, s.textAlign, s.opacity, s.boxShadow, s.objectFit,
         ],
       };
     });
@@ -124,10 +124,17 @@ try {
   await page.getByLabel("New page path").fill("/about");
   await page.keyboard.press("Enter");
   await add("Heading", { Text: "About us" }, [50, 20]);
+  await field("Font weight").selectOption("600");
+  await page.getByRole("group", { name: "Text align" }).getByRole("button", { name: "center" }).click();
+  await field("Font family").selectOption("mono");
   await add("Button", { Text: "Home", "Text color": "#f87171", Link: "/" }, [50, 120]);
   await button("Box / Card").click();
+  await field("Padding (px)").fill("16");
+  await field("Shadow").selectOption("md");
+  await field("Opacity").fill("85");
   await dragSelected(200, 200);
   await button("Image").click();
+  await field("Object fit").selectOption("contain");
   await dragSelected(200, 380);
   await button("Input").click();
   await field("Placeholder").fill("Search...");

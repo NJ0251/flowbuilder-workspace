@@ -312,6 +312,111 @@ try {
   check("image objectFit persists in inspector after reload",
     (await page.getByLabel("Object fit").inputValue()) === "contain");
 
+  // Milestone 3: Undo/Redo, keyboard shortcuts, Layers (reorder/lock/hide), Zoom drag, Alignment guides
+  await page.goto(`${WEB}/editor/new`);
+  await status("Not saved yet");
+  await button("Heading").click();
+  await page.getByLabel("Text", { exact: true }).fill("Layer A");
+  await page.getByLabel("X (px)").fill("100");
+  await page.getByLabel("Y (px)").fill("100");
+  await button("Paragraph").click();
+  await page.getByLabel("Text", { exact: true }).fill("Layer B");
+  await page.getByLabel("X (px)").fill("100");
+  await page.getByLabel("Y (px)").fill("200");
+
+  // Shortcuts must NOT fire while focused in an inspector input
+  const textInput = page.getByLabel("Text", { exact: true });
+  await textInput.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  check("shortcuts ignored while typing in inspector input",
+    (await canvas.getByText("Layer B").count()) === 1 &&
+    (await canvas.getByText("Layer B").evaluate((el) => el.style.left)) === "100px");
+
+  // Arrow nudge (1px and Shift+10px) + Escape deselect
+  await canvas.getByText("Layer B").click();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  check("arrow keys nudge 1px and Shift+arrow nudges 10px",
+    (await canvas.getByText("Layer B").evaluate((el) => `${el.style.left},${el.style.top}`)) === "101px,210px");
+  await page.keyboard.press("Escape");
+  check("Escape deselects element and shows Page Settings",
+    (await page.getByRole("heading", { name: "Page Settings" }).count()) === 1);
+
+  // Undo & Redo (toolbar buttons and Ctrl+Z / Ctrl+Y)
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo reverts last nudge",
+    (await canvas.getByText("Layer B").evaluate((el) => `${el.style.left},${el.style.top}`)) === "101px,200px");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  check("Redo reapplies nudge",
+    (await canvas.getByText("Layer B").evaluate((el) => `${el.style.left},${el.style.top}`)) === "101px,210px");
+
+  // Layers: topmost first, reorder updates z-index/DOM order
+  const layersSection = page.locator("section", { has: page.getByRole("heading", { name: "Layers", exact: true }) });
+  check("Layers panel shows topmost layer first",
+    (await layersSection.locator("li button").first().textContent()) === "Layer B");
+  await page.getByRole("button", { name: "Move Layer B down", exact: true }).click();
+  check("moving Layer B down swaps layer order and DOM stacking",
+    (await layersSection.locator("li button").first().textContent()) === "Layer A" &&
+    (await canvas.locator("[data-element-id]").first().textContent()) === "Layer B");
+
+  // Lock blocks drag, nudge and delete, while still allowing selection/unlock
+  await page.getByRole("button", { name: "Lock Layer B", exact: true }).click();
+  await canvas.getByText("Layer B").click();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  check("locked layer cannot be nudged or deleted",
+    (await canvas.getByText("Layer B").count()) === 1 &&
+    (await canvas.getByText("Layer B").evaluate((el) => el.style.left)) === "101px");
+
+  // Duplicate locked layer via Ctrl+D creates an unlocked copy offset by +20,+20
+  await page.keyboard.press("Control+d");
+  check("Ctrl+D duplicates selected element offset by +20,+20 and unlocks copy",
+    (await canvas.getByText("Layer B").count()) === 2 &&
+    (await canvas.getByText("Layer B").last().evaluate((el) => `${el.style.left},${el.style.top}`)) === "121px,230px");
+  await page.keyboard.press("Delete"); // deletes unlocked duplicate
+  await page.getByRole("button", { name: "Unlock Layer B", exact: true }).click();
+
+  // Hide removes from canvas, still selectable in Layers panel, show brings it back
+  await page.getByRole("button", { name: "Hide Layer B", exact: true }).click();
+  check("hidden layer is removed from canvas but remains in Layers panel",
+    (await canvas.getByText("Layer B").count()) === 0 &&
+    (await layersSection.getByText("Layer B").count()) === 1);
+  await page.getByRole("button", { name: "Show Layer B", exact: true }).click();
+  check("showing layer restores it on canvas", (await canvas.getByText("Layer B").count()) === 1);
+
+  // Zoom drag: at 50% zoom, dragging pointer by 50px moves element by 100px in canvas coords
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click(); // 75%
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click(); // 50%
+  check("zoom readout shows 50%", (await page.getByRole("button", { name: "Reset zoom", exact: true }).textContent()) === "50%");
+  const layerA = canvas.getByText("Layer A");
+  const aBefore = await layerA.evaluate((el) => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top) }));
+  const aRect = await layerA.boundingBox();
+  await page.mouse.move(aRect.x + aRect.width / 2, aRect.y + aRect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(aRect.x + aRect.width / 2 + 50, aRect.y + aRect.height / 2 + 25, { steps: 5 });
+  await page.mouse.up();
+  const aAfter = await layerA.evaluate((el) => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top) }));
+  check("dragging at 50% zoom scales pointer deltas accurately",
+    aAfter.x - aBefore.x === 100 && aAfter.y - aBefore.y === 50, { aBefore, aAfter });
+  // Coalescing check: one drag equals one undo step
+  await page.keyboard.press("Control+z");
+  const aUndone = await layerA.evaluate((el) => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top) }));
+  check("entire drag coalesces into a single undo step", aUndone.x === aBefore.x && aUndone.y === aBefore.y, { aBefore, aUndone });
+  await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+
+  // Smart alignment guide when dragging element near canvas center x=500
+  const layerABox = await layerA.boundingBox();
+  const canvasBox = await canvas.boundingBox();
+  await page.mouse.move(layerABox.x + layerABox.width / 2, layerABox.y + layerABox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(canvasBox.x + 502, layerABox.y + layerABox.height / 2, { steps: 5 });
+  check("alignment guide line appears near canvas center while dragging",
+    (await canvas.locator('[data-guide-axis="x"]').count()) === 1);
+  await page.mouse.up();
+  check("alignment guide clears after releasing drag",
+    (await canvas.locator('[data-guide-axis="x"]').count()) === 0);
+
   // Route rename & delete (including '/' protection and link rewriting)
   await page.goto(url);
   await heading.waitFor();

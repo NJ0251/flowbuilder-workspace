@@ -33,6 +33,8 @@ const CanvasElementSchema = new mongoose.Schema({
   padding: { type: Number },
   opacity: { type: Number },
   boxShadow: { type: String },
+  locked: { type: Boolean },
+  hidden: { type: Boolean },
 }, { _id: false });
 
 const PageStyleSchema = new mongoose.Schema({

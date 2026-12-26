@@ -127,7 +127,7 @@ try {
       { id: "b1", type: "box", x: 10, y: 20, width: 240, height: 140, backgroundColor: "transparent", borderRadius: 8, borderWidth: 2, borderColor: "#cbd5e1", padding: 12, opacity: 0.8, boxShadow: "md", content: "", color: "#0f172a", fontSize: 16, linkUrl: "" },
       { id: "i1", type: "image", x: 30, y: 40, width: 200, height: 120, imageUrl: "https://example.com/a.png", altText: "Sample", objectFit: "contain", borderRadius: 4, content: "", color: "#64748b", fontSize: 13, linkUrl: "" },
       { id: "in1", type: "input", x: 50, y: 60, width: 220, height: 40, placeholder: "Email", backgroundColor: "#ffffff", color: "#0f172a", borderColor: "#cbd5e1", borderRadius: 6, fontSize: 14, fontFamily: "mono", fontWeight: "600", textAlign: "center", lineHeight: 1.4, letterSpacing: 0.5, content: "", linkUrl: "" },
-      { id: "d1", type: "divider", x: 70, y: 80, width: 320, height: 2, backgroundColor: "#cbd5e1", content: "", color: "#000000", fontSize: 14, linkUrl: "" },
+      { id: "d1", type: "divider", x: 70, y: 80, width: 320, height: 2, backgroundColor: "#cbd5e1", content: "", color: "#000000", fontSize: 14, linkUrl: "", locked: true, hidden: true },
     ],
   };
   const pageStyles = { "/": { backgroundColor: "#f8fafc", height: 1800 } };
@@ -142,6 +142,8 @@ try {
     r.data.project?.routes["/"][1].objectFit === "contain" &&
     r.data.project?.routes["/"][2].fontWeight === "600" &&
     r.data.project?.routes["/"][2].textAlign === "center" &&
+    r.data.project?.routes["/"][3].locked === true &&
+    r.data.project?.routes["/"][3].hidden === true &&
     r.data.project?.routes["/"].length === 4, r);
   r = await call("/project/save", { token: a.token, body: { projectName: "Bad height", routes: primitiveRoutes, pageStyles: { "/": { height: 20 } } } });
   check("pageStyles height < 100 -> 400", r.status === 400, r);

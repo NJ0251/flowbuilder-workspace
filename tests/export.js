@@ -141,6 +141,9 @@ try {
   await dragSelected(500, 200);
   await button("Divider").click();
   await dragSelected(50, 320);
+  await button("Paragraph").click();
+  await field("Text").fill("Hidden draft");
+  await page.getByRole("button", { name: "Hide Hidden draft", exact: true }).click();
   await page.getByTestId("canvas").click({ position: { x: 800, y: 800 } });
   await field("Page background color").fill("#f8fafc");
   await field("Page height (px)").fill("1600");
@@ -213,6 +216,8 @@ try {
       const s = getComputedStyle(document.querySelector(".page"));
       return s.backgroundColor === "rgb(248, 250, 252)" && s.height === "1600px";
     }));
+  check("about.html omits hidden layer from exported HTML",
+    (await site.getByText("Hidden draft").count()) === 0);
   await open("index.html");
   await site.screenshot({ path: path.join(OUTPUT, "exported-site.png") });
   check("no injected script or <b> in export",

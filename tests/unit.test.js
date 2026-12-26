@@ -376,6 +376,24 @@ describe("exportHtml", () => {
       assert.match(html, /box-shadow: 0 10px 25px rgba\(0, 0, 0, 0\.22\)/);
       assert.doesNotMatch(html, /url\(evil\)/);
     });
+
+    it("omits hidden elements and preserves layer stacking order in exported HTML", () => {
+      const html = generatePageHtml(
+        {
+          projectName: "Layers",
+          routes: {
+            "/": [
+              sampleEl({ id: "1", type: "paragraph", content: "Bottom" }),
+              sampleEl({ id: "2", type: "paragraph", content: "Secret", hidden: true }),
+              sampleEl({ id: "3", type: "heading", content: "Top" }),
+            ],
+          },
+        },
+        "/",
+      );
+      assert.doesNotMatch(html, /Secret/);
+      assert.ok(html.indexOf("Bottom") < html.indexOf("Top"));
+    });
   });
 
   describe("getZipFilename", () => {

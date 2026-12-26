@@ -59,7 +59,7 @@ function renderElement(el, routes) {
 }
 
 export function generatePageHtml(siteData, route) {
-  const elements = siteData.routes[route] || [];
+  const elements = (siteData.routes[route] || []).filter((el) => !el.hidden);
   const pageStyle = getPageStyle(siteData, route);
   const bg = escapeHtml(pageStyle.backgroundColor);
   const body = elements.map((el) => `    ${renderElement(el, siteData.routes)}\n`).join("");

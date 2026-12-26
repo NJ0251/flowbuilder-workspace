@@ -1,27 +1,48 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
+import LayersPanel from "./components/LayersPanel";
 import RouteList from "./components/RouteList";
 import EditorToolbar from "./components/EditorToolbar";
 import Canvas from "./components/Canvas";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
 import { api } from "./lib/api";
-import { ELEMENT_DEFAULTS, getPageStyle } from "./lib/elementStyle";
+import { ELEMENT_DEFAULTS, getPageStyle, PAGE_WIDTH } from "./lib/elementStyle";
 import { deleteRoute as removeRoute, renameRoute as moveRoute } from "./lib/routes";
 
 const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] }, pageStyles: {} };
 const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
+const MAX_HISTORY = 50;
+const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
+const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+
+function isEditableTarget(el) {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+}
 
 export default function App() {
   const navigate = useNavigate();
   const { projectId } = useParams();
   const isNew = projectId === "new";
 
-  const [siteData, setSiteData] = useState(BLANK_PROJECT);
+  const [siteData, setSiteDataRaw] = useState(BLANK_PROJECT);
+  const siteDataRef = useRef(BLANK_PROJECT);
   // The exact object last loaded or saved; any edit replaces siteData, making it dirty.
   const [savedData, setSavedData] = useState(BLANK_PROJECT);
   const isDirty = siteData !== savedData;
+
+  const [past, setPast] = useState([]);
+  const [future, setFuture] = useState([]);
+  const pastRef = useRef([]);
+  const futureRef = useRef([]);
+  const inGestureRef = useRef(false);
+  const gestureRecordedRef = useRef(false);
+
+  const [zoomIndex, setZoomIndex] = useState(2); // 100%
+  const zoom = ZOOM_LEVELS[zoomIndex];
 
   const [isLoading, setIsLoading] = useState(!isNew);
   const [loadError, setLoadError] = useState("");
@@ -37,6 +58,84 @@ export default function App() {
 
   const currentElements = siteData.routes[activeRoute] || [];
   const currentPageStyle = getPageStyle(siteData, activeRoute);
+
+  const replaceHistory = useCallback((nextPast, nextFuture) => {
+    pastRef.current = nextPast;
+    futureRef.current = nextFuture;
+    setPast(nextPast);
+    setFuture(nextFuture);
+  }, []);
+
+  const setSiteData = useCallback(
+    (updater, { recordHistory = true } = {}) => {
+      const prev = siteDataRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next === prev) return;
+
+      const contentChanged = next.routes !== prev.routes || next.pageStyles !== prev.pageStyles;
+      if (recordHistory && contentChanged) {
+        if (!inGestureRef.current || !gestureRecordedRef.current) {
+          const snapshot = { routes: prev.routes, pageStyles: prev.pageStyles };
+          const nextPast = [...pastRef.current, snapshot].slice(-MAX_HISTORY);
+          replaceHistory(nextPast, []);
+          if (inGestureRef.current) gestureRecordedRef.current = true;
+        }
+      }
+
+      siteDataRef.current = next;
+      setSiteDataRaw(next);
+    },
+    [replaceHistory],
+  );
+
+  const startGesture = useCallback(() => {
+    inGestureRef.current = true;
+    gestureRecordedRef.current = false;
+  }, []);
+
+  const endGesture = useCallback(() => {
+    inGestureRef.current = false;
+    gestureRecordedRef.current = false;
+  }, []);
+
+  const undo = useCallback(() => {
+    const prevPast = pastRef.current;
+    if (prevPast.length === 0) return;
+    const current = siteDataRef.current;
+    const snapshot = prevPast[prevPast.length - 1];
+    const nextPast = prevPast.slice(0, -1);
+    const nextFuture = [{ routes: current.routes, pageStyles: current.pageStyles }, ...futureRef.current].slice(
+      0,
+      MAX_HISTORY,
+    );
+    const next = { ...current, routes: snapshot.routes, pageStyles: snapshot.pageStyles };
+    siteDataRef.current = next;
+    setSiteDataRaw(next);
+    replaceHistory(nextPast, nextFuture);
+    if (!Object.hasOwn(snapshot.routes, activeRoute)) {
+      setActiveRoute("/");
+      setSelectedElementId(null);
+    }
+  }, [activeRoute, replaceHistory]);
+
+  const redo = useCallback(() => {
+    const prevFuture = futureRef.current;
+    if (prevFuture.length === 0) return;
+    const current = siteDataRef.current;
+    const snapshot = prevFuture[0];
+    const nextFuture = prevFuture.slice(1);
+    const nextPast = [...pastRef.current, { routes: current.routes, pageStyles: current.pageStyles }].slice(
+      -MAX_HISTORY,
+    );
+    const next = { ...current, routes: snapshot.routes, pageStyles: snapshot.pageStyles };
+    siteDataRef.current = next;
+    setSiteDataRaw(next);
+    replaceHistory(nextPast, nextFuture);
+    if (!Object.hasOwn(snapshot.routes, activeRoute)) {
+      setActiveRoute("/");
+      setSelectedElementId(null);
+    }
+  }, [activeRoute, replaceHistory]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -59,8 +158,10 @@ export default function App() {
           pageStyles: project.pageStyles || {},
         };
         loadedIdRef.current = projectId;
-        setSiteData(loaded);
+        siteDataRef.current = loaded;
+        setSiteDataRaw(loaded);
         setSavedData(loaded);
+        replaceHistory([], []);
         setIsLoading(false);
       })
       .catch((err) => {
@@ -73,7 +174,7 @@ export default function App() {
     return () => {
       ignore = true;
     };
-  }, [projectId, isNew, navigate]);
+  }, [projectId, isNew, navigate, replaceHistory]);
 
   // Warn before a refresh or tab close discards edits
   useEffect(() => {
@@ -83,24 +184,91 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [isDirty]);
 
-  // Keyboard deletion
+  // Keyboard shortcuts: undo/redo, duplicate, delete, arrow nudge, escape
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.key !== "Delete" && e.key !== "Backspace") || !selectedElementId) return;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+      if (isEditableTarget(document.activeElement)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
 
-      setSiteData((prev) => ({
-        ...prev,
-        routes: {
-          ...prev.routes,
-          [activeRoute]: prev.routes[activeRoute].filter((el) => el.id !== selectedElementId),
-        },
-      }));
-      setSelectedElementId(null);
+      if (mod && key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if ((mod && key === "z" && e.shiftKey) || (e.ctrlKey && key === "y")) {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setSelectedElementId(null);
+        return;
+      }
+
+      if (!selectedElementId) return;
+      const routeElements = siteDataRef.current.routes[activeRoute] || [];
+      const selected = routeElements.find((el) => el.id === selectedElementId);
+      if (!selected) return;
+
+      if (mod && key === "d") {
+        e.preventDefault();
+        const maxX = PAGE_WIDTH - 20;
+        const maxY = Math.max(getPageStyle(siteDataRef.current, activeRoute).height - 20, 0);
+        const copy = {
+          ...selected,
+          id: `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          x: clamp(selected.x + 20, 0, maxX),
+          y: clamp(selected.y + 20, 0, maxY),
+        };
+        delete copy.locked;
+        setSiteData((prev) => ({
+          ...prev,
+          routes: { ...prev.routes, [activeRoute]: [...(prev.routes[activeRoute] || []), copy] },
+        }));
+        setSelectedElementId(copy.id);
+        return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (selected.locked) return;
+        setSiteData((prev) => ({
+          ...prev,
+          routes: {
+            ...prev.routes,
+            [activeRoute]: prev.routes[activeRoute].filter((el) => el.id !== selectedElementId),
+          },
+        }));
+        setSelectedElementId(null);
+        return;
+      }
+
+      const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (arrows[e.key]) {
+        e.preventDefault();
+        if (selected.locked) return;
+        const step = e.shiftKey ? 10 : 1;
+        const [dx, dy] = arrows[e.key];
+        const maxX = PAGE_WIDTH - 20;
+        const maxY = Math.max(getPageStyle(siteDataRef.current, activeRoute).height - 20, 0);
+        const nextX = clamp(selected.x + dx * step, 0, maxX);
+        const nextY = clamp(selected.y + dy * step, 0, maxY);
+        if (nextX === selected.x && nextY === selected.y) return;
+        setSiteData((prev) => ({
+          ...prev,
+          routes: {
+            ...prev.routes,
+            [activeRoute]: prev.routes[activeRoute].map((el) =>
+              el.id === selectedElementId ? { ...el, x: nextX, y: nextY } : el,
+            ),
+          },
+        }));
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedElementId, activeRoute]);
+  }, [selectedElementId, activeRoute, undo, redo, setSiteData]);
 
   const saveProject = async () => {
     if (!siteData.projectName.trim()) return setSaveError("Give your project a name before saving.");
@@ -149,6 +317,35 @@ export default function App() {
       },
     }));
     setSelectedElementId(newElement.id);
+  };
+
+  const moveLayer = (id, delta) => {
+    setSiteData((prev) => {
+      const list = [...(prev.routes[activeRoute] || [])];
+      const idx = list.findIndex((el) => el.id === id);
+      const target = idx + delta;
+      if (idx === -1 || target < 0 || target >= list.length) return prev;
+      [list[idx], list[target]] = [list[target], list[idx]];
+      return { ...prev, routes: { ...prev.routes, [activeRoute]: list } };
+    });
+  };
+
+  const toggleElementFlag = (id, flag) => {
+    setSiteData((prev) => ({
+      ...prev,
+      routes: {
+        ...prev.routes,
+        [activeRoute]: prev.routes[activeRoute].map((el) => {
+          if (el.id !== id) return el;
+          if (el[flag]) {
+            const next = { ...el };
+            delete next[flag];
+            return next;
+          }
+          return { ...el, [flag]: true };
+        }),
+      },
+    }));
   };
 
   const updatePageStyle = (changes) => {
@@ -238,11 +435,21 @@ export default function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-white text-slate-900 select-none">
       <EditorToolbar
         projectName={siteData.projectName}
-        onRename={(projectName) => setSiteData((prev) => ({ ...prev, projectName }))}
+        onRename={(projectName) => setSiteData((prev) => ({ ...prev, projectName }), { recordHistory: false })}
         onBack={goToDashboard}
         onSave={saveProject}
         canSave={!isSaving && (isDirty || isNew)}
         status={status}
+        canUndo={past.length > 0}
+        canRedo={future.length > 0}
+        onUndo={undo}
+        onRedo={redo}
+        zoom={zoom}
+        canZoomOut={zoomIndex > 0}
+        canZoomIn={zoomIndex < ZOOM_LEVELS.length - 1}
+        onZoomOut={() => setZoomIndex((i) => Math.max(i - 1, 0))}
+        onZoomIn={() => setZoomIndex((i) => Math.min(i + 1, ZOOM_LEVELS.length - 1))}
+        onZoomReset={() => setZoomIndex(2)}
       />
 
       {saveError && (
@@ -255,7 +462,7 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
+        <aside className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
           <RouteList
             routes={siteData.routes}
             activeRoute={activeRoute}
@@ -265,6 +472,14 @@ export default function App() {
             onDelete={deleteRoute}
           />
           <Sidebar addElement={addElement} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+          <LayersPanel
+            elements={currentElements}
+            selectedElementId={selectedElementId}
+            onSelect={setSelectedElementId}
+            onMove={moveLayer}
+            onToggleLock={(id) => toggleElementFlag(id, "locked")}
+            onToggleHidden={(id) => toggleElementFlag(id, "hidden")}
+          />
         </aside>
 
         {/* w-max lets the stage grow with the canvas, so centering never cuts off the left edge */}
@@ -275,8 +490,11 @@ export default function App() {
               setSiteData={setSiteData}
               activeRoute={activeRoute}
               pageStyle={currentPageStyle}
+              zoom={zoom}
               selectedElementId={selectedElementId}
               setSelectedElementId={setSelectedElementId}
+              onGestureStart={startGesture}
+              onGestureEnd={endGesture}
             />
           </div>
         </div>

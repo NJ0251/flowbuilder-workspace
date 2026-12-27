@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const LABELS = {
   heading: "Heading",
   paragraph: "Paragraph",
@@ -9,6 +11,7 @@ const LABELS = {
 };
 
 function layerLabel(el) {
+  if (el.name && el.name.trim()) return el.name.trim();
   if (el.content && el.content.trim()) return el.content.trim();
   if (el.type === "input" && el.placeholder?.trim()) return el.placeholder.trim();
   if (el.type === "image" && el.altText?.trim()) return el.altText.trim();
@@ -19,14 +22,26 @@ export default function LayersPanel({
   elements,
   selectedElementId,
   onSelect,
-  onMove,
+  onReorder,
+  onRename,
   onToggleLock,
   onToggleHidden,
 }) {
+  const [draggingId, setDraggingId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [nameDraft, setNameDraft] = useState("");
+
   // Show topmost layer (end of array) first, matching Figma/Canva convention
-  const layers = elements.map((el, index) => ({ el, index })).reverse();
+  const layers = [...elements].reverse();
   const btn =
     "flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[10px] hover:bg-slate-200 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent";
+
+  const commitRename = (id) => {
+    onRename?.(id, nameDraft.trim());
+    setEditingId(null);
+    setNameDraft("");
+  };
 
   return (
     <section className="border-t border-slate-200 p-3">
@@ -39,49 +54,89 @@ export default function LayersPanel({
         <p className="text-xs text-slate-500">No layers on this page.</p>
       ) : (
         <ul className="space-y-0.5">
-          {layers.map(({ el, index }) => {
+          {layers.map((el) => {
             const label = layerLabel(el);
             const isSelected = el.id === selectedElementId;
-            const isTop = index === elements.length - 1;
-            const isBottom = index === 0;
+            const isDropTarget = dropTargetId === el.id && draggingId && draggingId !== el.id;
+            const isEditing = editingId === el.id;
+
             return (
               <li
                 key={el.id}
+                data-layer-id={el.id}
+                draggable={!isEditing}
+                onDragStart={(e) => {
+                  setDraggingId(el.id);
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", el.id);
+                }}
+                onDragOver={(e) => {
+                  if (!draggingId || draggingId === el.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  setDropTargetId(el.id);
+                }}
+                onDragLeave={() => setDropTargetId((curr) => (curr === el.id ? null : curr))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const sourceId = draggingId || e.dataTransfer.getData("text/plain");
+                  if (sourceId && sourceId !== el.id) onReorder(sourceId, el.id);
+                  setDraggingId(null);
+                  setDropTargetId(null);
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDropTargetId(null);
+                }}
                 className={`flex items-center gap-0.5 rounded-md px-1 py-0.5 ${
                   isSelected ? "bg-blue-50 text-blue-800" : "text-slate-600 hover:bg-slate-100"
+                } ${draggingId === el.id ? "opacity-50" : ""} ${
+                  isDropTarget ? "ring-1 ring-blue-500" : ""
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onSelect(el.id)}
-                  aria-current={isSelected ? "true" : undefined}
-                  className={`min-w-0 flex-1 cursor-pointer truncate px-1 py-1 text-left text-xs ${
-                    el.hidden ? "text-slate-400 line-through" : ""
-                  } ${isSelected ? "font-medium" : ""}`}
-                  title={label}
+                <span
+                  aria-hidden="true"
+                  title="Drag to reorder"
+                  className="flex h-5 w-3.5 shrink-0 cursor-grab items-center justify-center text-[9px] text-slate-300"
                 >
-                  {label}
-                </button>
-                <button
-                  type="button"
-                  disabled={isTop}
-                  onClick={() => onMove(el.id, 1)}
-                  title="Bring forward"
-                  aria-label={`Move ${label} up`}
-                  className={`${btn} text-slate-400 hover:text-slate-800`}
-                >
-                  <i aria-hidden="true" className="fa-solid fa-arrow-up"></i>
-                </button>
-                <button
-                  type="button"
-                  disabled={isBottom}
-                  onClick={() => onMove(el.id, -1)}
-                  title="Send backward"
-                  aria-label={`Move ${label} down`}
-                  className={`${btn} text-slate-400 hover:text-slate-800`}
-                >
-                  <i aria-hidden="true" className="fa-solid fa-arrow-down"></i>
-                </button>
+                  <i className="fa-solid fa-grip-vertical"></i>
+                </span>
+
+                {isEditing ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    aria-label="Rename layer"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onBlur={() => commitRename(el.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitRename(el.id);
+                      else if (e.key === "Escape") {
+                        setEditingId(null);
+                        setNameDraft("");
+                      }
+                    }}
+                    className="min-w-0 flex-1 rounded border border-blue-500 bg-white px-1 py-0.5 text-xs text-slate-900 outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(el.id)}
+                    onDoubleClick={() => {
+                      setEditingId(el.id);
+                      setNameDraft(el.name || label);
+                    }}
+                    aria-current={isSelected ? "true" : undefined}
+                    className={`min-w-0 flex-1 cursor-pointer truncate px-1 py-1 text-left text-xs ${
+                      el.hidden ? "text-slate-400 line-through" : ""
+                    } ${isSelected ? "font-medium" : ""}`}
+                    title={`${label} (double-click to rename)`}
+                  >
+                    {label}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   aria-pressed={Boolean(el.locked)}

@@ -53,7 +53,7 @@ export default function PreviewModal({ siteData, initialRoute, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-label="Live preview"
-      className="fixed inset-0 z-50 flex flex-col bg-slate-900/95"
+      className="fixed inset-0 z-[20000] flex flex-col bg-slate-900/95"
     >
       <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-700 bg-slate-900 px-4 text-slate-100">
         <div className="flex items-center gap-3">

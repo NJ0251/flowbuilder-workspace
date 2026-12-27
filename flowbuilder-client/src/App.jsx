@@ -5,6 +5,7 @@ import LayersPanel from "./components/LayersPanel";
 import RouteList from "./components/RouteList";
 import EditorToolbar from "./components/EditorToolbar";
 import Canvas from "./components/Canvas";
+import { HorizontalRuler, RULER_SIZE, VerticalRuler } from "./components/CanvasRulers";
 import PropertyInspector from "./components/PropertyInspector";
 import LiveCodePanel from "./components/LiveCodePanel";
 import PreviewModal from "./components/PreviewModal";
@@ -16,7 +17,9 @@ import { instantiateSection } from "./lib/sectionPresets";
 const BLANK_PROJECT = { projectName: "Untitled Project", routes: { "/": [] }, pageStyles: {} };
 const SESSION_EXPIRED = { replace: true, state: { sessionExpired: true } };
 const MAX_HISTORY = 50;
-const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 2;
+const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
 
 function isEditableTarget(el) {
@@ -43,8 +46,35 @@ export default function App() {
   const inGestureRef = useRef(false);
   const gestureRecordedRef = useRef(false);
 
-  const [zoomIndex, setZoomIndex] = useState(2); // 100%
-  const zoom = ZOOM_LEVELS[zoomIndex];
+  const [zoom, setZoom] = useState(1);
+  const [activeTool, setActiveTool] = useState("select");
+  const [isSpacePanning, setIsSpacePanning] = useState(false);
+  const [scrollPos, setScrollPos] = useState({ left: 0, top: 0 });
+  const [canvasOffsetX, setCanvasOffsetX] = useState(40);
+  const [selectedBox, setSelectedBox] = useState(null);
+
+  const stageRef = useRef(null);
+  const panRef = useRef(null);
+  const clipboardRef = useRef(null);
+  const effectiveTool = isSpacePanning ? "hand" : activeTool;
+
+  const setClampedZoom = useCallback((nextZoom) => {
+    setZoom(clamp(Math.round(nextZoom * 100) / 100, ZOOM_MIN, ZOOM_MAX));
+  }, []);
+
+  const stepZoomOut = useCallback(() => {
+    setZoom((current) => {
+      const lower = [...ZOOM_PRESETS].reverse().find((z) => z < current - 0.001);
+      return lower ?? ZOOM_MIN;
+    });
+  }, []);
+
+  const stepZoomIn = useCallback(() => {
+    setZoom((current) => {
+      const higher = ZOOM_PRESETS.find((z) => z > current + 0.001);
+      return higher ?? ZOOM_MAX;
+    });
+  }, []);
 
   const [isLoading, setIsLoading] = useState(!isNew);
   const [loadError, setLoadError] = useState("");
@@ -211,13 +241,111 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [isDirty]);
 
-  // Keyboard shortcuts: undo/redo, duplicate, delete, arrow nudge, escape
+  // Keep ruler origin synced with canvas centering and stage scroll
+  const syncRulers = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const zoomBox = stage.querySelector('[data-testid="canvas-zoom-box"]');
+    setScrollPos({ left: stage.scrollLeft, top: stage.scrollTop });
+    if (zoomBox) {
+      const stageRect = stage.getBoundingClientRect();
+      const boxRect = zoomBox.getBoundingClientRect();
+      setCanvasOffsetX(Math.round(boxRect.left - stageRect.left + stage.scrollLeft));
+    }
+  }, []);
+
+  useEffect(() => {
+    syncRulers();
+    window.addEventListener("resize", syncRulers);
+    return () => window.removeEventListener("resize", syncRulers);
+  }, [zoom, isLoading, loadError, syncRulers]);
+
+  // Hand tool / spacebar panning
+  const handleStageMouseDown = (e) => {
+    if (effectiveTool !== "hand") return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    e.preventDefault();
+    panRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: stage.scrollLeft,
+      scrollTop: stage.scrollTop,
+    };
+  };
+
+  useEffect(() => {
+    const handleMove = (e) => {
+      if (!panRef.current || !stageRef.current) return;
+      stageRef.current.scrollLeft = panRef.current.scrollLeft - (e.clientX - panRef.current.startX);
+      stageRef.current.scrollTop = panRef.current.scrollTop - (e.clientY - panRef.current.startY);
+    };
+    const handleUp = () => {
+      panRef.current = null;
+    };
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+    };
+  }, []);
+
+  // Spacebar temporary Hand tool
+  useEffect(() => {
+    if (isPreviewOpen) return;
+    const onDown = (e) => {
+      if (e.code === "Space" && !e.repeat && !isEditableTarget(document.activeElement)) {
+        e.preventDefault();
+        setIsSpacePanning(true);
+      }
+    };
+    const onUp = (e) => {
+      if (e.code === "Space") setIsSpacePanning(false);
+    };
+    const onBlur = () => setIsSpacePanning(false);
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [isPreviewOpen]);
+
+  // Keyboard shortcuts: tools, zoom, undo/redo, copy/paste, duplicate, delete, arrow nudge, escape
   useEffect(() => {
     if (isPreviewOpen) return;
     const handleKeyDown = (e) => {
       if (isEditableTarget(document.activeElement)) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+
+      if (mod && (key === "=" || key === "+")) {
+        e.preventDefault();
+        stepZoomIn();
+        return;
+      }
+      if (mod && (key === "-" || key === "_")) {
+        e.preventDefault();
+        stepZoomOut();
+        return;
+      }
+      if (mod && key === "0") {
+        e.preventDefault();
+        setZoom(1);
+        return;
+      }
+
+      if (!mod && key === "v") {
+        setActiveTool("select");
+        return;
+      }
+      if (!mod && key === "h") {
+        setActiveTool("hand");
+        return;
+      }
 
       if (mod && key === "z" && !e.shiftKey) {
         e.preventDefault();
@@ -230,6 +358,28 @@ export default function App() {
         return;
       }
 
+      if (mod && key === "v" && clipboardRef.current) {
+        e.preventDefault();
+        const source = clipboardRef.current;
+        const maxX = PAGE_WIDTH - 20;
+        const maxY = Math.max(getPageStyle(siteDataRef.current, activeRoute).height - 20, 0);
+        const pasted = {
+          ...source,
+          id: `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          x: clamp(source.x + 20, 0, maxX),
+          y: clamp(source.y + 20, 0, maxY),
+        };
+        delete pasted.locked;
+        // Advance clipboard origin slightly so repeated pastes cascade cleanly
+        clipboardRef.current = { ...source, x: pasted.x, y: pasted.y };
+        setSiteData((prev) => ({
+          ...prev,
+          routes: { ...prev.routes, [activeRoute]: [...(prev.routes[activeRoute] || []), pasted] },
+        }));
+        setSelectedElementId(pasted.id);
+        return;
+      }
+
       if (e.key === "Escape") {
         setSelectedElementId(null);
         return;
@@ -239,6 +389,12 @@ export default function App() {
       const routeElements = siteDataRef.current.routes[activeRoute] || [];
       const selected = routeElements.find((el) => el.id === selectedElementId);
       if (!selected) return;
+
+      if (mod && key === "c") {
+        e.preventDefault();
+        clipboardRef.current = { ...selected };
+        return;
+      }
 
       if (mod && key === "d") {
         e.preventDefault();
@@ -296,7 +452,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isPreviewOpen, selectedElementId, activeRoute, undo, redo, setSiteData]);
+  }, [isPreviewOpen, selectedElementId, activeRoute, undo, redo, setSiteData, stepZoomIn, stepZoomOut]);
 
   const saveProject = async () => {
     if (!siteData.projectName.trim()) return setSaveError("Give your project a name before saving.");
@@ -376,15 +532,34 @@ export default function App() {
     setSelectedElementId(elements[0].id);
   };
 
-  const moveLayer = (id, delta) => {
+  const reorderLayer = (sourceId, targetId) => {
     setSiteData((prev) => {
       const list = [...(prev.routes[activeRoute] || [])];
-      const idx = list.findIndex((el) => el.id === id);
-      const target = idx + delta;
-      if (idx === -1 || target < 0 || target >= list.length) return prev;
-      [list[idx], list[target]] = [list[target], list[idx]];
+      const from = list.findIndex((el) => el.id === sourceId);
+      const to = list.findIndex((el) => el.id === targetId);
+      if (from === -1 || to === -1 || from === to) return prev;
+      const [moved] = list.splice(from, 1);
+      list.splice(to, 0, moved);
       return { ...prev, routes: { ...prev.routes, [activeRoute]: list } };
     });
+  };
+
+  const renameLayer = (id, name) => {
+    setSiteData((prev) => ({
+      ...prev,
+      routes: {
+        ...prev.routes,
+        [activeRoute]: prev.routes[activeRoute].map((el) => {
+          if (el.id !== id) return el;
+          if (!name) {
+            const next = { ...el };
+            delete next.name;
+            return next;
+          }
+          return { ...el, name };
+        }),
+      },
+    }));
   };
 
   const toggleElementFlag = (id, flag) => {
@@ -501,12 +676,15 @@ export default function App() {
         canRedo={future.length > 0}
         onUndo={undo}
         onRedo={redo}
+        activeTool={effectiveTool}
+        onSelectTool={setActiveTool}
         zoom={zoom}
-        canZoomOut={zoomIndex > 0}
-        canZoomIn={zoomIndex < ZOOM_LEVELS.length - 1}
-        onZoomOut={() => setZoomIndex((i) => Math.max(i - 1, 0))}
-        onZoomIn={() => setZoomIndex((i) => Math.min(i + 1, ZOOM_LEVELS.length - 1))}
-        onZoomReset={() => setZoomIndex(2)}
+        canZoomOut={zoom > ZOOM_MIN}
+        canZoomIn={zoom < ZOOM_MAX}
+        onZoomOut={stepZoomOut}
+        onZoomIn={stepZoomIn}
+        onZoomSet={setClampedZoom}
+        onZoomReset={() => setZoom(1)}
         onPreview={() => setIsPreviewOpen(true)}
       />
 
@@ -539,26 +717,60 @@ export default function App() {
             elements={currentElements}
             selectedElementId={selectedElementId}
             onSelect={setSelectedElementId}
-            onMove={moveLayer}
+            onReorder={reorderLayer}
+            onRename={renameLayer}
             onToggleLock={(id) => toggleElementFlag(id, "locked")}
             onToggleHidden={(id) => toggleElementFlag(id, "hidden")}
           />
         </aside>
 
-        {/* w-max lets the stage grow with the canvas, so centering never cuts off the left edge */}
-        <div data-testid="stage" className="min-w-0 flex-1 overflow-auto bg-slate-100">
-          <div className="stage-grid w-max min-w-full p-10">
-            <Canvas
-              elements={currentElements}
-              setSiteData={setSiteData}
-              activeRoute={activeRoute}
-              pageStyle={currentPageStyle}
-              zoom={zoom}
-              selectedElementId={selectedElementId}
-              setSelectedElementId={setSelectedElementId}
-              onGestureStart={startGesture}
-              onGestureEnd={endGesture}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-100">
+          <div className="flex shrink-0">
+            <div
+              style={{ width: RULER_SIZE, height: RULER_SIZE }}
+              className="shrink-0 border-r border-b border-slate-200 bg-slate-50"
             />
+            <HorizontalRuler
+              zoom={zoom}
+              scrollLeft={scrollPos.left}
+              selectedBox={selectedBox}
+              canvasOffsetX={canvasOffsetX}
+            />
+          </div>
+          <div className="flex min-h-0 flex-1">
+            <VerticalRuler
+              pageHeight={currentPageStyle.height}
+              zoom={zoom}
+              scrollTop={scrollPos.top}
+              selectedBox={selectedBox}
+            />
+            {/* w-max lets the stage grow with the canvas, so centering never cuts off the left edge */}
+            <div
+              ref={stageRef}
+              data-testid="stage"
+              onScroll={syncRulers}
+              onMouseDown={handleStageMouseDown}
+              className={`min-w-0 flex-1 overflow-auto bg-slate-100 ${
+                effectiveTool === "hand" ? "cursor-grab active:cursor-grabbing" : ""
+              }`}
+            >
+              <div className="stage-grid w-max min-w-full p-10">
+                <Canvas
+                  elements={currentElements}
+                  setSiteData={setSiteData}
+                  activeRoute={activeRoute}
+                  pageStyle={currentPageStyle}
+                  zoom={zoom}
+                  tool={effectiveTool}
+                  hideSelection={isPreviewOpen}
+                  selectedElementId={selectedElementId}
+                  setSelectedElementId={setSelectedElementId}
+                  onGestureStart={startGesture}
+                  onGestureEnd={endGesture}
+                  onSelectedBoxChange={setSelectedBox}
+                />
+              </div>
+            </div>
           </div>
         </div>
 

@@ -6,12 +6,30 @@ export const DEFAULT_PAGE_STYLE = { backgroundColor: "#ffffff", height: PAGE_HEI
 export const TEXT_TYPES = new Set(["heading", "paragraph", "button"]);
 export const TYPOGRAPHY_TYPES = new Set(["heading", "paragraph", "button", "input"]);
 
+export const GOOGLE_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lato:wght@400;700;900&family=Lora:wght@400;500;600;700&family=Merriweather:wght@400;700;900&family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700;900&display=swap";
+
 export const FONT_FAMILY_OPTIONS = [
   { id: "sans", label: "System Sans", css: "Arial, Helvetica, sans-serif" },
   { id: "serif", label: "Serif", css: "Georgia, 'Times New Roman', serif" },
   { id: "mono", label: "Monospace", css: "'Courier New', Courier, monospace" },
+  { id: "inter", label: "Inter", css: "'Inter', Arial, sans-serif" },
+  { id: "roboto", label: "Roboto", css: "'Roboto', Arial, sans-serif" },
+  { id: "open-sans", label: "Open Sans", css: "'Open Sans', Arial, sans-serif" },
+  { id: "poppins", label: "Poppins", css: "'Poppins', Arial, sans-serif" },
+  { id: "montserrat", label: "Montserrat", css: "'Montserrat', Arial, sans-serif" },
+  { id: "lato", label: "Lato", css: "'Lato', Arial, sans-serif" },
+  { id: "playfair", label: "Playfair Display", css: "'Playfair Display', Georgia, serif" },
+  { id: "merriweather", label: "Merriweather", css: "'Merriweather', Georgia, serif" },
+  { id: "lora", label: "Lora", css: "'Lora', Georgia, serif" },
+  { id: "oswald", label: "Oswald", css: "'Oswald', Arial, sans-serif" },
+  { id: "jetbrains-mono", label: "JetBrains Mono", css: "'JetBrains Mono', 'Courier New', monospace" },
+  { id: "fira-code", label: "Fira Code", css: "'Fira Code', 'Courier New', monospace" },
 ];
 const FONT_FAMILIES = Object.fromEntries(FONT_FAMILY_OPTIONS.map((f) => [f.id, f.css]));
+
+export const BORDER_STYLE_OPTIONS = ["solid", "dashed", "dotted"];
+const BORDER_STYLES = new Set(BORDER_STYLE_OPTIONS);
 
 export const FONT_WEIGHT_OPTIONS = ["400", "500", "600", "700", "800"];
 const FONT_WEIGHTS = new Set(FONT_WEIGHT_OPTIONS);
@@ -142,13 +160,19 @@ function optionalEffects(el) {
   };
 }
 
-function optionalBorder(el, fallbackWidth, fallbackColor) {
+export function resolveBorderStyle(value, fallback = "solid") {
+  return BORDER_STYLES.has(value) ? value : fallback;
+}
+
+function optionalBorder(el, fallbackWidth, fallbackColor, fallbackStyle = "solid") {
   const hasWidth = el.borderWidth !== undefined && el.borderWidth !== null;
   const hasColor = el.borderColor !== undefined && el.borderColor !== null && el.borderColor !== "";
-  if (!hasWidth && !hasColor && fallbackWidth === undefined) return {};
+  const hasStyle = el.borderStyle !== undefined && el.borderStyle !== null && el.borderStyle !== "";
+  if (!hasWidth && !hasColor && !hasStyle && fallbackWidth === undefined) return {};
   const width = hasWidth ? Math.max(0, Number(el.borderWidth) || 0) : fallbackWidth ?? 1;
-  const color = el.borderColor || fallbackColor || "#cbd5e1";
-  return { border: `${width}px solid ${color}` };
+  const color = el.borderColor || fallbackColor || (width > 0 ? "#111827" : "#cbd5e1");
+  const style = resolveBorderStyle(el.borderStyle, fallbackStyle);
+  return { border: `${width}px ${style} ${color}` };
 }
 
 export function getPageStyle(siteData, route) {
@@ -163,6 +187,13 @@ export function getPageStyle(siteData, route) {
 export function resolveImageSrc(imageUrl) {
   const src = String(imageUrl || "").trim();
   if (!src) return null;
+
+  // Auto-normalize Google Drive share links into direct embeddable image URLs
+  const driveFileMatch = src.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (driveFileMatch) return `https://drive.google.com/uc?export=view&id=${driveFileMatch[1]}`;
+  const driveIdMatch = src.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i);
+  if (driveIdMatch) return `https://drive.google.com/uc?export=view&id=${driveIdMatch[1]}`;
+
   if (src.startsWith("//")) return `https:${src}`;
   if (/^(https?:|\/)/i.test(src)) return src;
   if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(src)) return src;
@@ -220,9 +251,11 @@ export function getElementStyle(el) {
             display: "flex",
             "align-items": "center",
             "justify-content": "center",
+            padding: resolvePadding(el.padding, "0 8px"),
+            "text-align": "center",
             "background-color": resolveBackground(el.backgroundColor, "#f1f5f9"),
             border: hasCustomBorder
-              ? `${Math.max(0, Number(el.borderWidth) || 0)}px solid ${el.borderColor || "#94a3b8"}`
+              ? `${Math.max(0, Number(el.borderWidth) || 0)}px ${resolveBorderStyle(el.borderStyle, "solid")} ${el.borderColor || "#111827"}`
               : "1px dashed #94a3b8",
             color: "#64748b",
             "font-family": "Arial, Helvetica, sans-serif",
@@ -290,7 +323,7 @@ export function getElementStyle(el) {
         }
       : {
           ...(el.backgroundColor && { "background-color": resolveBackground(el.backgroundColor, "transparent") }),
-          ...optionalBorder(el, undefined, "#cbd5e1"),
+          ...optionalBorder(el, undefined, undefined),
           ...(el.borderRadius != null && { "border-radius": `${el.borderRadius}px` }),
         }),
     ...effects,

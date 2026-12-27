@@ -1,5 +1,6 @@
-import { cloneElement, useId } from "react";
+import { cloneElement, useId, useRef, useState } from "react";
 import {
+  BORDER_STYLE_OPTIONS,
   FONT_FAMILY_OPTIONS,
   FONT_WEIGHT_OPTIONS,
   OBJECT_FIT_OPTIONS,
@@ -9,6 +10,9 @@ import {
   TEXT_TYPES,
   TYPOGRAPHY_TYPES,
 } from "../lib/elementStyle";
+import { compressImageFile } from "../lib/imageUpload";
+
+const BORDER_WIDTH_CHIPS = [0, 1, 2, 3, 4];
 
 const INPUT =
   "w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs outline-none placeholder:text-slate-400 focus:border-blue-600";
@@ -45,23 +49,49 @@ export default function PropertyInspector({
   onUpdatePageStyle,
 }) {
   const selected = elements.find((el) => el.id === selectedElementId);
+  const fileInputRef = useRef(null);
+  const [uploadError, setUploadError] = useState("");
 
-  const updateElement = (field, value) => {
+  const updateFields = (changes) => {
     setSiteData((prev) => ({
       ...prev,
       routes: {
         ...prev.routes,
         [activeRoute]: prev.routes[activeRoute].map((el) => {
           if (el.id !== selectedElementId) return el;
-          if (value === undefined) {
-            const next = { ...el };
-            delete next[field];
-            return next;
+          const next = { ...el };
+          for (const [field, value] of Object.entries(changes)) {
+            if (value === undefined) delete next[field];
+            else next[field] = value;
           }
-          return { ...el, [field]: value };
+          return next;
         }),
       },
     }));
+  };
+
+  const updateElement = (field, value) => updateFields({ [field]: value });
+
+  const setBorderWidth = (raw) => {
+    if (raw === "") return updateElement("borderWidth", undefined);
+    const width = Math.max(0, Number(raw));
+    if (!Number.isFinite(width)) return;
+    const changes = { borderWidth: width };
+    if (width > 0 && !selected?.borderColor) changes.borderColor = "#111827";
+    updateFields(changes);
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    try {
+      const dataUrl = await compressImageFile(file);
+      updateElement("imageUrl", dataUrl);
+    } catch (err) {
+      setUploadError(err.message || "Could not load image file.");
+    }
   };
 
   const updateNumberOrClear = (field, raw, min = 0) => {
@@ -315,26 +345,62 @@ export default function PropertyInspector({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Border width (px)">
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="Default"
-                  value={selected.borderWidth ?? ""}
-                  onChange={(e) => updateNumberOrClear("borderWidth", e.target.value, 0)}
-                  className={INPUT}
-                />
-              </Field>
-              <Field label="Border color">
-                <input
-                  type="color"
-                  value={selected.borderColor || "#cbd5e1"}
-                  onChange={(e) => updateElement("borderColor", e.target.value)}
-                  className={COLOR}
-                />
-              </Field>
+            <div>
+              <span className="mb-1 block text-xs font-medium text-slate-600">Border width (px)</span>
+              <div className="mb-1.5 grid grid-cols-5 gap-1">
+                {BORDER_WIDTH_CHIPS.map((w) => {
+                  const active = selected.borderWidth === w;
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-label={`Border width ${w}px`}
+                      aria-pressed={active}
+                      onClick={() => setBorderWidth(String(w))}
+                      className={`cursor-pointer rounded border py-1 text-[11px] font-medium ${
+                        active
+                          ? "border-blue-600 bg-blue-50 text-blue-800"
+                          : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {w}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Border width (px)">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Default"
+                    value={selected.borderWidth ?? ""}
+                    onChange={(e) => setBorderWidth(e.target.value)}
+                    className={INPUT}
+                  />
+                </Field>
+                <Field label="Border style">
+                  <select
+                    value={selected.borderStyle || "solid"}
+                    onChange={(e) => updateElement("borderStyle", e.target.value)}
+                    className={INPUT}
+                  >
+                    {BORDER_STYLE_OPTIONS.map((style) => (
+                      <option key={style} value={style} className="capitalize">{style}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
             </div>
+
+            <Field label="Border color">
+              <input
+                type="color"
+                value={selected.borderColor || "#111827"}
+                onChange={(e) => updateElement("borderColor", e.target.value)}
+                className={COLOR}
+              />
+            </Field>
 
             <div className="grid grid-cols-2 gap-2">
               <Field label="Border radius (px)">
@@ -403,10 +469,31 @@ export default function PropertyInspector({
 
               {selected.type === "image" && (
                 <>
+                  <div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      aria-label="Upload image from computer"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      <i aria-hidden="true" className="fa-solid fa-upload text-[10px]"></i>
+                      Upload from Computer
+                    </button>
+                    {uploadError && (
+                      <p role="alert" className="mt-1 text-xs text-red-700">{uploadError}</p>
+                    )}
+                  </div>
                   <Field label="Image URL">
                     <input
                       type="text"
-                      placeholder="https://… or data:image/…"
+                      placeholder="https://… or Google Drive link"
                       value={selected.imageUrl || ""}
                       onChange={(e) => updateElement("imageUrl", e.target.value)}
                       className={INPUT}

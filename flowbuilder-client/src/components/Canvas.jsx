@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getReactStyle, PAGE_WIDTH, resolveImageSrc, TEXT_TYPES } from "../lib/elementStyle";
+import { compressImageFile } from "../lib/imageUpload";
 
 const NOT_DRAGGING = { isDragging: false, id: null, offsetX: 0, offsetY: 0, width: 0, height: 0 };
 const NOT_RESIZING = { isResizing: false, id: null, handle: "" };
@@ -47,10 +48,13 @@ export default function Canvas({
   activeRoute,
   pageStyle,
   zoom = 1,
+  tool = "select",
+  hideSelection = false,
   selectedElementId,
   setSelectedElementId,
   onGestureStart,
   onGestureEnd,
+  onSelectedBoxChange,
 }) {
   const canvasRef = useRef(null);
   const [dragInfo, setDragInfo] = useState(NOT_DRAGGING);
@@ -58,13 +62,16 @@ export default function Canvas({
   const [guides, setGuides] = useState(NO_GUIDES);
   const [editingId, setEditingId] = useState(null);
   const [measuredSize, setMeasuredSize] = useState(null);
+  const [brokenSrcs, setBrokenSrcs] = useState({});
+  const [dropTargetId, setDropTargetId] = useState(null);
 
   const selectedEl = elements.find((el) => el.id === selectedElementId) || null;
   const pageHeight = pageStyle.height;
+  const isHandTool = tool === "hand";
 
-  // Observe auto-sized visible elements so resize handles frame them accurately without synchronous setState
+  // Observe auto-sized visible elements so resize handles and rulers frame them accurately
   useLayoutEffect(() => {
-    if (!selectedEl || selectedEl.hidden || selectedEl.locked || editingId === selectedEl.id) return;
+    if (!selectedEl || selectedEl.hidden || editingId === selectedEl.id) return;
     if (selectedEl.width != null && selectedEl.height != null) return;
     const node = canvasRef.current?.querySelector(`[data-element-id="${CSS.escape(selectedEl.id)}"]`);
     if (!node) return;
@@ -75,6 +82,21 @@ export default function Canvas({
     observer.observe(node);
     return () => observer.disconnect();
   }, [selectedEl, editingId, zoom]);
+
+  const measuredBox =
+    selectedEl && !selectedEl.hidden && editingId !== selectedEl.id
+      ? selectedEl.width != null && selectedEl.height != null
+        ? { x: selectedEl.x, y: selectedEl.y, width: selectedEl.width, height: selectedEl.height }
+        : measuredSize?.id === selectedEl.id
+          ? { x: selectedEl.x, y: selectedEl.y, width: measuredSize.width, height: measuredSize.height }
+          : null
+      : null;
+
+  useEffect(() => {
+    onSelectedBoxChange?.(measuredBox);
+  }, [measuredBox?.x, measuredBox?.y, measuredBox?.width, measuredBox?.height, Boolean(measuredBox), onSelectedBoxChange]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const overlayBox = !hideSelection && !isHandTool && !selectedEl?.locked ? measuredBox : null;
 
   // Stop drag/resize even if the pointer is released outside the canvas
   useEffect(() => {
@@ -88,15 +110,6 @@ export default function Canvas({
     window.addEventListener("mouseup", stop);
     return () => window.removeEventListener("mouseup", stop);
   }, [dragInfo.isDragging, resizeInfo.isResizing, onGestureEnd]);
-
-  const overlayBox =
-    selectedEl && !selectedEl.hidden && !selectedEl.locked && editingId !== selectedEl.id
-      ? selectedEl.width != null && selectedEl.height != null
-        ? { x: selectedEl.x, y: selectedEl.y, width: selectedEl.width, height: selectedEl.height }
-        : measuredSize?.id === selectedEl.id
-          ? { x: selectedEl.x, y: selectedEl.y, width: measuredSize.width, height: measuredSize.height }
-          : null
-      : null;
 
   // Skips no-op updates so that a plain click doesn't mark the project as unsaved
   const updateElement = (id, changes) => {
@@ -113,6 +126,7 @@ export default function Canvas({
   };
 
   const handleMouseDown = (e, el) => {
+    if (isHandTool) return;
     e.stopPropagation();
     setSelectedElementId(el.id);
     if (el.locked) return;
@@ -129,9 +143,9 @@ export default function Canvas({
   };
 
   const handleResizeStart = (e, el, handle) => {
+    if (isHandTool || el.locked) return;
     e.stopPropagation();
     e.preventDefault();
-    if (el.locked) return;
     const node = canvasRef.current?.querySelector(`[data-element-id="${CSS.escape(el.id)}"]`);
     if (!node) return;
     const rect = node.getBoundingClientRect();
@@ -153,6 +167,7 @@ export default function Canvas({
   };
 
   const handleMouseMove = (e) => {
+    if (isHandTool) return;
     if (resizeInfo.isResizing) {
       const { id, handle, startClientX, startClientY, startX, startY, startW, startH, minW, minH, isDivider } =
         resizeInfo;
@@ -171,7 +186,9 @@ export default function Canvas({
       }
       if (handle.includes("s")) {
         const rawH = startH + dy;
-        changes.height = isDivider ? clamp(Math.round(rawH), minH, pageHeight - startY) : snapSize(rawH, minH, pageHeight - startY);
+        changes.height = isDivider
+          ? clamp(Math.round(rawH), minH, pageHeight - startY)
+          : snapSize(rawH, minH, pageHeight - startY);
       }
       if (handle.includes("n")) {
         const bottom = startY + startH;
@@ -232,9 +249,24 @@ export default function Canvas({
     setEditingId(null);
   };
 
+  const handleImageDrop = async (e, el) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropTargetId(null);
+    if (el.locked) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (!file || !file.type?.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      updateElement(el.id, { imageUrl: dataUrl });
+    } catch {
+      // Ignore invalid dropped files
+    }
+  };
+
   const renderElement = (el, index) => {
     if (el.hidden) return null;
-    const isSelected = selectedElementId === el.id;
+    const isSelected = !hideSelection && selectedElementId === el.id;
     // Array order is the stacking order, matching exported HTML DOM order
     const style = { ...getReactStyle(el), zIndex: index + 1 };
 
@@ -256,11 +288,13 @@ export default function Canvas({
       );
     }
 
-    const cursor = el.locked
-      ? "cursor-not-allowed"
-      : dragInfo.id === el.id
-        ? "cursor-grabbing"
-        : "cursor-grab";
+    const cursor = isHandTool
+      ? "cursor-grab"
+      : el.locked
+        ? "cursor-not-allowed"
+        : dragInfo.id === el.id
+          ? "cursor-grabbing"
+          : "cursor-grab";
     const outline = isSelected
       ? el.locked
         ? "outline-2 outline-amber-500"
@@ -293,10 +327,29 @@ export default function Canvas({
 
     if (el.type === "image") {
       const safeSrc = resolveImageSrc(el.imageUrl);
-      if (!safeSrc) {
+      const isBroken = Boolean(safeSrc && brokenSrcs[safeSrc]);
+      const dropProps = {
+        onDragOver: (e) => {
+          if (el.locked) return;
+          e.preventDefault();
+          setDropTargetId(el.id);
+        },
+        onDragLeave: () => setDropTargetId((curr) => (curr === el.id ? null : curr)),
+        onDrop: (e) => handleImageDrop(e, el),
+      };
+      const dropRing = dropTargetId === el.id ? "ring-2 ring-blue-500 ring-offset-1" : "";
+
+      if (!safeSrc || isBroken) {
         return (
-          <div key={el.id} {...commonProps}>
-            Image placeholder
+          <div
+            key={el.id}
+            {...commonProps}
+            {...dropProps}
+            className={`${commonProps.className} ${dropRing}`}
+          >
+            {isBroken
+              ? "Could not load image — upload a file or paste a direct image URL"
+              : "Image placeholder"}
           </div>
         );
       }
@@ -306,7 +359,10 @@ export default function Canvas({
           src={safeSrc}
           alt={el.altText || ""}
           draggable={false}
+          onError={() => setBrokenSrcs((prev) => ({ ...prev, [safeSrc]: true }))}
           {...commonProps}
+          {...dropProps}
+          className={`${commonProps.className} ${dropRing}`}
         />
       );
     }
@@ -317,7 +373,7 @@ export default function Canvas({
         key={el.id}
         {...commonProps}
         onDoubleClick={(e) => {
-          if (el.locked || !TEXT_TYPES.has(el.type)) return;
+          if (isHandTool || el.locked || !TEXT_TYPES.has(el.type)) return;
           e.stopPropagation();
           setEditingId(el.id);
         }}
@@ -349,7 +405,7 @@ export default function Canvas({
           backgroundColor: pageStyle.backgroundColor,
           ...(zoom !== 1 && { transform: `scale(${zoom})`, transformOrigin: "top left" }),
         }}
-        className="relative ring-1 ring-slate-300"
+        className={`relative ring-1 ring-slate-300 ${isHandTool ? "cursor-grab active:cursor-grabbing" : ""}`}
         onMouseMove={handleMouseMove}
         onMouseUp={stopInteraction}
         onMouseLeave={() => {
@@ -360,10 +416,34 @@ export default function Canvas({
           }
         }}
         onMouseDown={(e) => {
+          if (isHandTool) return;
           if (e.target === e.currentTarget) setSelectedElementId(null);
         }}
       >
         {elements.map(renderElement)}
+
+        {/* Editor-only helper watermarks rendered as siblings so [data-element-id] textContent matches export */}
+        {elements.map((el, index) => {
+          if (el.hidden || el.type !== "box") return null;
+          return (
+            <div
+              key={`helper-${el.id}`}
+              data-box-helper="true"
+              style={{
+                position: "absolute",
+                left: el.x,
+                top: el.y,
+                width: el.width ?? 240,
+                height: el.height ?? 140,
+                zIndex: index + 1,
+                pointerEvents: "none",
+              }}
+              className="flex items-center justify-center px-2 text-center text-[11px] font-medium text-slate-400/60 select-none"
+            >
+              Box / Card — drop elements inside
+            </div>
+          );
+        })}
 
         {guides.x !== null && (
           <div

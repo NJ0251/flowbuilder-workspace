@@ -1,8 +1,10 @@
+import { blogTemplate } from "./blog";
+import { dashboardTemplate } from "./dashboard";
 import { ecommerceTemplate } from "./ecommerce";
 import { musicAppTemplate } from "./musicApp";
+import { portfolioTemplate } from "./portfolio";
+import { restaurantTemplate } from "./restaurant";
 import { saasLandingTemplate } from "./saasLanding";
-
-export const TEMPLATE_CATEGORIES = ["All", "Starter", "E-Commerce", "Music & Media", "SaaS & Business"];
 
 const blankTemplate = {
   id: "blank-canvas",
@@ -13,7 +15,18 @@ const blankTemplate = {
   routes: { "/": [] },
 };
 
-export const TEMPLATES = [blankTemplate, ecommerceTemplate, musicAppTemplate, saasLandingTemplate];
+export const TEMPLATES = [
+  blankTemplate,
+  ecommerceTemplate,
+  musicAppTemplate,
+  saasLandingTemplate,
+  portfolioTemplate,
+  dashboardTemplate,
+  blogTemplate,
+  restaurantTemplate,
+];
+
+export const TEMPLATE_CATEGORIES = ["All", ...new Set(TEMPLATES.map((t) => t.category))];
 
 export function instantiateTemplate(templateId) {
   const template = TEMPLATES.find((t) => t.id === templateId);

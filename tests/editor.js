@@ -621,6 +621,22 @@ try {
   await page.getByRole("button", { name: "Delete ShopFlow Storefront", exact: true }).click();
   await createdRow.waitFor({ state: "detached" });
 
+  // Templates Pack 2: filter by Portfolio, preview inter-page link, and verify Bistro/Dashboard filters exist
+  await filterGroup.getByRole("button", { name: "Portfolio", exact: true }).click();
+  check("template filter narrows cards to Portfolio",
+    (await page.locator("[data-template-id]").count()) === 1 &&
+    (await page.locator('[data-template-id="folio-portfolio"]').count()) === 1);
+  await page.getByRole("button", { name: "Preview Folio Portfolio", exact: true }).click();
+  await tplPreview.waitFor();
+  await tplFrame.getByText("View Selected Work").click();
+  await tplPreview.getByTestId("preview-route-badge").filter({ hasText: "/projects" }).waitFor();
+  check("Folio Portfolio preview navigates live from / to /projects",
+    (await tplFrame.getByText("Case Studies").count()) === 1);
+  await page.keyboard.press("Escape");
+  await tplPreview.waitFor({ state: "detached" });
+  check("all 9 category filter pills render",
+    (await filterGroup.getByRole("button").count()) === 9);
+
   // Expired sessions
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const setToken = (value) => page.evaluate((v) => localStorage.setItem("token", v), value);

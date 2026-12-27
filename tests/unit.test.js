@@ -564,10 +564,29 @@ describe("templates", () => {
   const allowedTypes = new Set(["heading", "paragraph", "button", "box", "image", "input", "divider"]);
 
   it("registers all Stage 2 starter templates with valid metadata, routes, geometry, links and HTML export", () => {
-    assert.deepEqual(TEMPLATE_CATEGORIES, ["All", "Starter", "E-Commerce", "Music & Media", "SaaS & Business"]);
+    assert.deepEqual(TEMPLATE_CATEGORIES, [
+      "All",
+      "Starter",
+      "E-Commerce",
+      "Music & Media",
+      "SaaS & Business",
+      "Portfolio",
+      "Dashboard",
+      "Blog & Media",
+      "Business",
+    ]);
     assert.deepEqual(
       TEMPLATES.map((t) => t.id),
-      ["blank-canvas", "shopflow-ecommerce", "pulse-music-app", "launchpad-saas"],
+      [
+        "blank-canvas",
+        "shopflow-ecommerce",
+        "pulse-music-app",
+        "launchpad-saas",
+        "folio-portfolio",
+        "pulseops-dashboard",
+        "chronicle-blog",
+        "bistro-restaurant",
+      ],
     );
 
     for (const template of TEMPLATES) {

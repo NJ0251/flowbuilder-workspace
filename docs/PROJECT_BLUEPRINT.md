@@ -39,11 +39,11 @@ Build a full-stack visual web builder (MERN) with Figma/Canva-grade editing cont
 | **PR #4 (`feat/style-inspector`)** | Full sectioned inspector (Layout, Typography, Appearance, Content/Media/Link), whitelisted CSS presets |
 | **PR #5 (`feat/canvas-controls`)** | 50-step Undo/Redo, keyboard shortcuts, `LayersPanel` (lock/hide/reorder), zoom (`50%–150%`), smart alignment guides |
 | **PR #6 (`feat/preview-and-polish`)** | Interactive multi-page `PreviewModal`, 4 `sectionPresets`, `useBlocker` browser Back guard |
-| **PR #7 (`feat/editor-ux-polish`)** | `25%–200%` zoom input/presets/shortcuts, 12 Google Fonts, border chips/style/auto-color, editor-only box watermark, button hover cursor & preview z-index fix, image upload/drop/Google Drive URL normalization/broken-URL fallback, Select/Hand (`V`/`H`/`Space`) tool switcher, canvas `Ctrl+C`/`Ctrl+V`, drag-and-drop & renameable layers, horizontal/vertical rulers |
+| **PR #7 (`feat/editor-ux-polish`, `d588107`)** | `25%–200%` zoom input/presets/shortcuts, 12 Google Fonts, border chips/style/auto-color, editor-only box watermark, button hover cursor & preview z-index fix, image upload/drop/Google Drive URL normalization/broken-URL fallback, Select/Hand (`V`/`H`/`Space`) tool switcher, canvas `Ctrl+C`/`Ctrl+V`, drag-and-drop & renameable layers, horizontal/vertical rulers (174 / 174 tests) |
 
 ---
 
-## Stage 2: Template Library Roadmap
-- **Template Gallery (`feat/template-gallery`)**: Atomic `POST /api/project/create` accepting optional `routes` + `pageStyles`; `src/templates/` registry with offline SVG data-URI artwork; Dashboard Template Gallery with category filters + live Preview; **Blank Canvas**, **ShopFlow** (E-Commerce), **Pulse** (Dark Music App), **LaunchPad** (SaaS).
-- **Template Pack 2 (`feat/templates-pack-2`)**: **Portfolio & Resume**, **Admin / Analytics Dashboard**, **Blog & Magazine**, **Local Business / Restaurant**.
+## Stage 2: Template Library
+- **PR #8 (`feat/template-gallery`, in progress)**: Atomic `POST /api/project/create` accepting optional `routes` + `pageStyles`; `src/templates/` registry with offline SVG data-URI artwork; Dashboard Template Gallery with category filters + live Preview; **Blank Canvas**, **ShopFlow Storefront** (E-Commerce: `/`, `/product`, `/cart`), **Pulse Music Player** (Music & Media: `/`, `/search`, `/playlist`), **LaunchPad SaaS** (SaaS & Business: `/`, `/pricing`, `/signup`).
+- **PR #9 (`feat/templates-pack-2`, planned)**: **Portfolio & Resume**, **Admin / Analytics Dashboard**, **Blog & Magazine**, **Local Business / Restaurant**.
 - **Stage 3 (Deployment)**: Production CORS + `/api/health`, Vercel frontend + Render/Railway backend + MongoDB Atlas, live demo link in `README.md`.

@@ -43,7 +43,7 @@ Build a full-stack visual web builder (MERN) with Figma/Canva-grade editing cont
 
 ---
 
-## Stage 2: Template Library
-- **PR #8 (`feat/template-gallery`, in progress)**: Atomic `POST /api/project/create` accepting optional `routes` + `pageStyles`; `src/templates/` registry with offline SVG data-URI artwork; Dashboard Template Gallery with category filters + live Preview; **Blank Canvas**, **ShopFlow Storefront** (E-Commerce: `/`, `/product`, `/cart`), **Pulse Music Player** (Music & Media: `/`, `/search`, `/playlist`), **LaunchPad SaaS** (SaaS & Business: `/`, `/pricing`, `/signup`).
-- **PR #9 (`feat/templates-pack-2`, planned)**: **Portfolio & Resume**, **Admin / Analytics Dashboard**, **Blog & Magazine**, **Local Business / Restaurant**.
+## Stage 2: Universal Website Template Library (8 Templates)
+- **PR #8 (`feat/template-gallery`, `21d3f1b`)**: Atomic `POST /api/project/create` accepting optional `routes` + `pageStyles`; `src/templates/` registry with offline SVG data-URI artwork; Dashboard Template Gallery with category filters + live Preview; **Blank Canvas**, **ShopFlow Storefront** (`E-Commerce`), **Pulse Music Player** (`Music & Media`), **LaunchPad SaaS** (`SaaS & Business`) (183 / 183 tests).
+- **PR #9 (`feat/templates-pack-2`, in progress)**: Completed 8-template universal library with **Folio Portfolio** (`Portfolio`: `/`, `/projects`, `/contact`), **PulseOps Dashboard** (`Dashboard`: `/`, `/users`, `/settings`), **Chronicle Magazine** (`Blog & Media`: `/`, `/article`, `/subscribe`), and **Bistro & Co.** (`Business`: `/`, `/menu`, `/reserve`).
 - **Stage 3 (Deployment)**: Production CORS + `/api/health`, Vercel frontend + Render/Railway backend + MongoDB Atlas, live demo link in `README.md`.

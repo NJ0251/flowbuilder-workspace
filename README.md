@@ -11,6 +11,7 @@ A visual editor for small multi-page websites. Place headings, paragraphs and bu
 - Layers panel with bring forward / send backward stacking order, lock/unlock, and hide/show (hidden layers stay out of live preview and exported HTML)
 - 50-step Undo/Redo history with coalesced drag/resize steps and keyboard shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`/`Ctrl+Y`, `Ctrl/Cmd+D`, Arrow nudge, `Delete`, `Escape`)
 - One-click section presets (Navbar, Hero Banner, 3-Card Grid, Footer) that insert cleanly as a single undo step
+- **8-template Universal Website Template Library** on the Dashboard with category filters, offline SVG artwork, and live multi-page preview: Blank Canvas, ShopFlow Storefront (E-Commerce), Pulse Music Player (Music & Media), LaunchPad SaaS (SaaS & Business), Folio Portfolio (Portfolio), PulseOps Dashboard (Dashboard), Chronicle Magazine (Blog & Media), and Bistro & Co. (Business)
 - Multiple pages per project (`/`, `/about`, …) with rename and delete support (including automatic internal link updates)
 - Interactive multi-page live preview overlay (iframe `srcDoc` with in-preview route navigation and safe external links)
 - Manual saving to MongoDB, project deletion from the dashboard, save status, and unsaved-changes warnings for tab close, refresh, and browser Back / in-app navigation
@@ -110,6 +111,7 @@ Project endpoints need an `Authorization: Bearer <token>` header.
 | GET | `/api/project` | List your projects |
 | GET | `/api/project/:projectId` | Get one of your projects |
 | DELETE | `/api/project/:projectId` | Delete one of your projects |
+| POST | `/api/project/create` | Create a blank project, or seed one from a template (`routes` + optional `pageStyles`) |
 | POST | `/api/project/save` | Create a project, or update it when `projectId` is sent |
 
 ## Current limits

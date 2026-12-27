@@ -12,6 +12,10 @@ const TEMPLATE_ACCENT = {
   "shopflow-ecommerce": "bg-slate-900 text-amber-300",
   "pulse-music-app": "bg-zinc-950 text-emerald-400",
   "launchpad-saas": "bg-blue-600 text-white",
+  "folio-portfolio": "bg-stone-900 text-teal-300",
+  "pulseops-dashboard": "bg-slate-800 text-sky-300",
+  "chronicle-blog": "bg-stone-800 text-red-300",
+  "bistro-restaurant": "bg-amber-950 text-amber-300",
 };
 
 export default function Dashboard() {

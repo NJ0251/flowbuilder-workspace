@@ -50,6 +50,32 @@ function findPageStylesError(pageStyles) {
   return null;
 }
 
+// Create a new project (blank by default, or seeded with validated template routes/pageStyles)
+router.post('/create', async (req, res) => {
+  try {
+    const { projectName, routes, pageStyles } = req.body || {};
+
+    const initialRoutes = routes === undefined ? { '/': [] } : routes;
+    const routesError = findRoutesError(initialRoutes);
+    if (routesError) return res.status(400).json({ success: false, message: routesError });
+
+    const pageStylesError = findPageStylesError(pageStyles);
+    if (pageStylesError) return res.status(400).json({ success: false, message: pageStylesError });
+
+    const project = new Project({
+      projectName: typeof projectName === 'string' && projectName.trim() ? projectName.trim() : 'Untitled Project',
+      routes: initialRoutes,
+      ...(pageStyles !== undefined && { pageStyles }),
+      userId: req.userId,
+    });
+
+    await project.save();
+    res.json({ success: true, project });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 // Create a project, or update one the user owns
 router.post('/save', async (req, res) => {
   try {

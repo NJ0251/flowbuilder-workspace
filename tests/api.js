@@ -151,6 +151,31 @@ try {
   check("pageStyles invalid route -> 400", r.status === 400, r);
   await call(`/project/${primitiveId}`, { token: a.token, method: "DELETE" });
 
+  // Atomic POST /api/project/create (blank default + seeded template + validation)
+  r = await call("/project/create", { token: a.token, body: { projectName: "Blank Created" } });
+  const blankCreatedId = r.data.project?._id;
+  check("create blank defaults to empty '/' route",
+    r.status === 200 && isDeepStrictEqual(r.data.project?.routes, { "/": [] }), r);
+  await call(`/project/${blankCreatedId}`, { token: a.token, method: "DELETE" });
+
+  const seedRoutes = {
+    "/": [element("t1", "heading", { content: "Seeded Home", linkUrl: "/about" })],
+    "/about": [element("t2", "paragraph", { content: "Seeded About", linkUrl: "/" })],
+  };
+  const seedStyles = { "/": { backgroundColor: "#121212", height: 960 } };
+  r = await call("/project/create", { token: a.token, body: { projectName: "Seeded Template", routes: seedRoutes, pageStyles: seedStyles } });
+  const seededId = r.data.project?._id;
+  check("create with routes and pageStyles round-trips atomically",
+    r.status === 200 &&
+    r.data.project?.projectName === "Seeded Template" &&
+    isDeepStrictEqual(r.data.project?.routes, seedRoutes) &&
+    isDeepStrictEqual(r.data.project?.pageStyles, seedStyles), r);
+  r = await call("/project/create", { token: a.token, body: { projectName: "Bad", routes: { "/only": [] } } });
+  check("create with invalid routes (no '/') -> 400", r.status === 400, r);
+  r = await call("/project/create", { token: a.token, body: { projectName: "Bad", routes: seedRoutes, pageStyles: { "/": { height: 50 } } } });
+  check("create with invalid pageStyles -> 400", r.status === 400, r);
+  await call(`/project/${seededId}`, { token: a.token, method: "DELETE" });
+
   // Deletion
   r = await call(`/project/${id}`, { method: "DELETE" });
   check("delete: no token -> 401", r.status === 401, r);

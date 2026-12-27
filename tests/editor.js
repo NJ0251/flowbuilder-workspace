@@ -580,6 +580,47 @@ try {
     page.url().endsWith("/dashboard") &&
     (await db.projects.countDocuments({ userId, projectName: "Legacy" })) === 0, dialogs);
 
+  // Stage 2: Template Gallery filter, live preview, Use Template -> edit -> save -> reload
+  await page.goto(`${WEB}/dashboard`);
+  await page.getByRole("heading", { name: "Start from a Template" }).waitFor();
+  const filterGroup = page.getByRole("group", { name: "Filter templates by category" });
+  await filterGroup.getByRole("button", { name: "E-Commerce", exact: true }).click();
+  check("template filter narrows cards to E-Commerce",
+    (await page.locator("[data-template-id]").count()) === 1 &&
+    (await page.locator('[data-template-id="shopflow-ecommerce"]').count()) === 1);
+
+  await page.getByRole("button", { name: "Preview ShopFlow Storefront", exact: true }).click();
+  const tplPreview = page.getByRole("dialog", { name: "Live preview" });
+  await tplPreview.waitFor();
+  const tplFrame = tplPreview.frameLocator('iframe[title="Live preview"]');
+  await tplFrame.getByText("Shop Featured").click();
+  await tplPreview.getByTestId("preview-route-badge").filter({ hasText: "/product" }).waitFor();
+  check("template preview navigates live from / to /product",
+    (await tplFrame.getByText("Studio Wireless Headphones").count()) === 1);
+  await page.keyboard.press("Escape");
+  await tplPreview.waitFor({ state: "detached" });
+
+  await page.getByRole("button", { name: "Use ShopFlow Storefront", exact: true }).click();
+  await page.waitForURL(/\/editor\/[a-f0-9]{24}$/);
+  await canvas.getByText("Upgrade Your Workspace Essentials").waitFor();
+  check("Use Template opens multi-page project in editor",
+    (await button("/product").count()) === 1 &&
+    (await button("/cart").count()) === 1);
+  await canvas.getByText("Upgrade Your Workspace Essentials").click();
+  await page.getByLabel("Text", { exact: true }).fill("Custom Shop Headline");
+  await button("Save").click();
+  await status("All changes saved");
+  await page.reload();
+  await canvas.getByText("Custom Shop Headline").waitFor();
+  check("edited template project persists after reload", true);
+  // Clean up created template project via dashboard delete
+  await page.getByLabel("Back to dashboard").click();
+  const createdRow = page.locator("ul li", { hasText: "ShopFlow Storefront" });
+  await createdRow.waitFor();
+  acceptDialogs = true;
+  await page.getByRole("button", { name: "Delete ShopFlow Storefront", exact: true }).click();
+  await createdRow.waitFor({ state: "detached" });
+
   // Expired sessions
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const setToken = (value) => page.evaluate((v) => localStorage.setItem("token", v), value);

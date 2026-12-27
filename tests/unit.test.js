@@ -36,6 +36,9 @@ const { deleteRoute, getRenameRouteError, getRouteError, normalizeRoute, renameR
 );
 const { resolvePreviewLink } = await import("../flowbuilder-client/src/lib/preview.js");
 const { instantiateSection, SECTION_PRESETS } = await import("../flowbuilder-client/src/lib/sectionPresets.js");
+const { instantiateTemplate, TEMPLATE_CATEGORIES, TEMPLATES } = await import(
+  "../flowbuilder-client/src/templates/index.js"
+);
 
 const sampleEl = (overrides = {}) => ({
   id: "1",
@@ -554,5 +557,59 @@ describe("sectionPresets", () => {
     const { elements, nextHeight } = instantiateSection("hero", existing, 1500);
     assert.ok(elements[0].y >= 1470);
     assert.ok(nextHeight > 1500);
+  });
+});
+
+describe("templates", () => {
+  const allowedTypes = new Set(["heading", "paragraph", "button", "box", "image", "input", "divider"]);
+
+  it("registers all Stage 2 starter templates with valid metadata, routes, geometry, links and HTML export", () => {
+    assert.deepEqual(TEMPLATE_CATEGORIES, ["All", "Starter", "E-Commerce", "Music & Media", "SaaS & Business"]);
+    assert.deepEqual(
+      TEMPLATES.map((t) => t.id),
+      ["blank-canvas", "shopflow-ecommerce", "pulse-music-app", "launchpad-saas"],
+    );
+
+    for (const template of TEMPLATES) {
+      assert.ok(template.name && template.category && template.description);
+      assert.ok(Object.hasOwn(template.routes, "/"), `${template.id} missing / route`);
+
+      const first = instantiateTemplate(template.id);
+      const second = instantiateTemplate(template.id);
+      const idsA = new Set();
+      const idsB = new Set();
+
+      for (const [route, elements] of Object.entries(first.routes)) {
+        const html = generatePageHtml(first, route);
+        assert.match(html, /<!DOCTYPE html>/);
+        const pageStyle = getPageStyle(first, route);
+        assert.ok(pageStyle.height >= 100);
+
+        for (const el of elements) {
+          assert.ok(allowedTypes.has(el.type), `${template.id}:${route} invalid type ${el.type}`);
+          assert.ok(!idsA.has(el.id), `${template.id} duplicate id ${el.id}`);
+          idsA.add(el.id);
+          assert.ok(el.x >= 0 && el.x < PAGE_WIDTH, `${template.id}:${route} x out of bounds: ${el.x}`);
+          assert.ok(el.y >= 0, `${template.id}:${route} y negative: ${el.y}`);
+          if (el.width != null) {
+            assert.ok(el.x + el.width <= PAGE_WIDTH, `${template.id}:${route} width overflows canvas: ${el.x + el.width}`);
+          }
+          if (el.linkUrl && el.linkUrl.startsWith("/")) {
+            assert.ok(Object.hasOwn(template.routes, el.linkUrl), `${template.id}:${route} dead link ${el.linkUrl}`);
+          }
+          if (el.type === "image" && el.imageUrl) {
+            assert.match(el.imageUrl, /^data:image\/svg\+xml;base64,/);
+          }
+        }
+      }
+
+      for (const elements of Object.values(second.routes)) {
+        for (const el of elements) {
+          assert.ok(!idsB.has(el.id));
+          assert.ok(!idsA.has(el.id), `${template.id} reused id across instantiations`);
+          idsB.add(el.id);
+        }
+      }
+    }
   });
 });

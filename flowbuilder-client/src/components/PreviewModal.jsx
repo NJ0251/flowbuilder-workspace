@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { generatePageHtml } from "../lib/exportHtml";
 import { resolvePreviewLink } from "../lib/preview";
 
@@ -21,9 +21,11 @@ export default function PreviewModal({ siteData, initialRoute, onClose }) {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [onClose]);
 
-  const handleLoad = () => {
+  // Bind directly once each new srcDoc contentDocument exists (don't wait for slow external font stylesheets)
+  const bindIframeListeners = useCallback(() => {
     const doc = iframeRef.current?.contentDocument;
-    if (!doc) return;
+    if (!doc || doc.__flowbuilderBound || !doc.body) return false;
+    doc.__flowbuilderBound = true;
     const handleClick = (e) => {
       const anchor = e.target.closest?.("a[href]");
       if (!anchor) return;
@@ -46,7 +48,15 @@ export default function PreviewModal({ siteData, initialRoute, onClose }) {
     };
     doc.addEventListener("click", handleClick);
     doc.addEventListener("keydown", handleIframeKeyDown);
-  };
+    return true;
+  }, [siteData.routes, onClose]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      bindIframeListeners();
+    }, 50);
+    return () => clearInterval(timer);
+  }, [previewRoute, bindIframeListeners]);
 
   return (
     <div
@@ -93,7 +103,7 @@ export default function PreviewModal({ siteData, initialRoute, onClose }) {
           title="Live preview"
           sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           srcDoc={html}
-          onLoad={handleLoad}
+          onLoad={bindIframeListeners}
           className="h-full w-full rounded-md bg-white shadow-2xl"
         />
       </div>

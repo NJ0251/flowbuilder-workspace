@@ -354,12 +354,12 @@ try {
   check("Redo reapplies nudge",
     (await canvas.getByText("Layer B").evaluate((el) => `${el.style.left},${el.style.top}`)) === "101px,210px");
 
-  // Layers: topmost first, reorder updates z-index/DOM order
+  // Layers: topmost first, drag-and-drop reorder updates DOM stacking order
   const layersSection = page.locator("section", { has: page.getByRole("heading", { name: "Layers", exact: true }) });
   check("Layers panel shows topmost layer first",
     (await layersSection.locator("li button").first().textContent()) === "Layer B");
-  await page.getByRole("button", { name: "Move Layer B down", exact: true }).click();
-  check("moving Layer B down swaps layer order and DOM stacking",
+  await layersSection.locator("li").nth(0).dragTo(layersSection.locator("li").nth(1));
+  check("drag-and-drop reorders layers and DOM stacking",
     (await layersSection.locator("li button").first().textContent()) === "Layer A" &&
     (await canvas.locator("[data-element-id]").first().textContent()) === "Layer B");
 
@@ -419,6 +419,47 @@ try {
   await page.mouse.up();
   check("alignment guide clears after releasing drag",
     (await canvas.locator('[data-guide-axis="x"]').count()) === 0);
+
+  // Alignment guides cleared -> UX polish checks: rulers, custom zoom input, copy/paste, Hand vs Select tool
+  check("horizontal and vertical rulers render with selected highlight",
+    (await page.getByTestId("ruler-horizontal").count()) === 1 &&
+    (await page.getByTestId("ruler-vertical").count()) === 1 &&
+    (await page.getByTestId("ruler-highlight-x").count()) === 1 &&
+    (await page.getByTestId("ruler-highlight-y").count()) === 1);
+
+  const zoomInput = page.getByLabel("Zoom percent", { exact: true });
+  await zoomInput.fill("135");
+  await page.keyboard.press("Enter");
+  check("custom zoom input updates zoom to 135%",
+    (await page.getByRole("button", { name: "Reset zoom", exact: true }).textContent()) === "135%");
+  await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+
+  // Canvas Copy/Paste (Ctrl+C / Ctrl+V) offsets by +20,+20 and records as one Undo step
+  await canvas.getByText("Layer A").click();
+  const countBeforeCopy = await canvas.locator("[data-element-id]").count();
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  check("Ctrl+C / Ctrl+V copies and pastes selected element",
+    (await canvas.locator("[data-element-id]").count()) === countBeforeCopy + 1);
+  await page.keyboard.press("Control+z");
+  check("one Undo reverts pasted element",
+    (await canvas.locator("[data-element-id]").count()) === countBeforeCopy);
+
+  // Hand tool (H) pans without moving elements; Select tool (V) restores element editing
+  await page.keyboard.press("h");
+  check("H switches to Hand tool",
+    (await page.getByRole("button", { name: "Hand tool", exact: true }).getAttribute("aria-pressed")) === "true");
+  const posBeforePan = await layerA.evaluate((el) => `${el.style.left},${el.style.top}`);
+  const panBox = await layerA.boundingBox();
+  await page.mouse.move(panBox.x + panBox.width / 2, panBox.y + panBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(panBox.x + panBox.width / 2 - 40, panBox.y + panBox.height / 2 - 30, { steps: 3 });
+  await page.mouse.up();
+  check("Hand tool drag does not move elements",
+    (await layerA.evaluate((el) => `${el.style.left},${el.style.top}`)) === posBeforePan);
+  await page.keyboard.press("v");
+  check("V switches back to Select tool",
+    (await page.getByRole("button", { name: "Select tool", exact: true }).getAttribute("aria-pressed")) === "true");
 
   // Milestone 4: Section presets (single undo), interactive Preview modal, and browser Back guard
   const countBeforeSection = await canvas.locator("[data-element-id]").count();

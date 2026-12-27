@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const STATUS_DOTS = {
   "All changes saved": "bg-emerald-500",
   "Unsaved changes": "bg-amber-500",
@@ -6,6 +8,8 @@ const STATUS_DOTS = {
 
 const ICON_BTN =
   "flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-default disabled:text-slate-300 disabled:hover:bg-transparent";
+
+const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export default function EditorToolbar({
   projectName,
@@ -18,14 +22,30 @@ export default function EditorToolbar({
   canRedo,
   onUndo,
   onRedo,
+  activeTool,
+  onSelectTool,
   zoom,
   canZoomOut,
   canZoomIn,
   onZoomOut,
   onZoomIn,
+  onZoomSet,
   onZoomReset,
   onPreview,
 }) {
+  const [zoomDraft, setZoomDraft] = useState(null);
+  const zoomPercent = Math.round(zoom * 100);
+  const inputValue = zoomDraft !== null ? zoomDraft : String(zoomPercent);
+
+  const commitZoom = (raw) => {
+    const num = Number(String(raw).replace("%", "").trim());
+    if (Number.isFinite(num) && num > 0) {
+      const clamped = Math.min(Math.max(Math.round(num), 25), 200);
+      onZoomSet(clamped / 100);
+    }
+    setZoomDraft(null);
+  };
+
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -43,11 +63,34 @@ export default function EditorToolbar({
           onChange={(e) => onRename(e.target.value)}
           placeholder="Name your project"
           aria-label="Project name"
-          className="w-56 min-w-0 rounded-md border border-transparent px-2 py-1 text-sm font-semibold tracking-tight outline-none hover:border-slate-200 focus:border-blue-600"
+          className="w-48 min-w-0 rounded-md border border-transparent px-2 py-1 text-sm font-semibold tracking-tight outline-none hover:border-slate-200 focus:border-blue-600"
         />
       </div>
 
       <div className="flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1 py-0.5">
+        <button
+          type="button"
+          aria-label="Select tool"
+          aria-pressed={activeTool === "select"}
+          title="Select / Move (V)"
+          onClick={() => onSelectTool("select")}
+          className={`${ICON_BTN} ${activeTool === "select" ? "bg-blue-100 text-blue-800 hover:bg-blue-100 hover:text-blue-900" : ""}`}
+        >
+          <i aria-hidden="true" className="fa-solid fa-arrow-pointer text-xs"></i>
+        </button>
+        <button
+          type="button"
+          aria-label="Hand tool"
+          aria-pressed={activeTool === "hand"}
+          title="Hand / Pan (H or hold Space)"
+          onClick={() => onSelectTool("hand")}
+          className={`${ICON_BTN} ${activeTool === "hand" ? "bg-blue-100 text-blue-800 hover:bg-blue-100 hover:text-blue-900" : ""}`}
+        >
+          <i aria-hidden="true" className="fa-regular fa-hand text-xs"></i>
+        </button>
+
+        <span aria-hidden="true" className="mx-1 h-4 w-px bg-slate-200"></span>
+
         <button
           type="button"
           onClick={onUndo}
@@ -75,7 +118,7 @@ export default function EditorToolbar({
           type="button"
           onClick={onZoomOut}
           disabled={!canZoomOut}
-          title="Zoom out"
+          title="Zoom out (Ctrl+-)"
           aria-label="Zoom out"
           className={ICON_BTN}
         >
@@ -84,17 +127,58 @@ export default function EditorToolbar({
         <button
           type="button"
           onClick={onZoomReset}
-          title="Reset zoom to 100%"
+          title="Reset zoom to 100% (Ctrl+0)"
           aria-label="Reset zoom"
-          className="min-w-12 cursor-pointer rounded-md px-1.5 py-1 text-center font-mono text-xs font-medium text-slate-700 hover:bg-slate-200"
+          className="min-w-11 cursor-pointer rounded-md px-1.5 py-1 text-center font-mono text-xs font-medium text-slate-700 hover:bg-slate-200"
         >
-          {Math.round(zoom * 100)}%
+          {zoomPercent}%
         </button>
+        <input
+          type="number"
+          min="25"
+          max="200"
+          aria-label="Zoom percent"
+          value={inputValue}
+          onFocus={(e) => {
+            setZoomDraft(String(zoomPercent));
+            e.target.select();
+          }}
+          onChange={(e) => setZoomDraft(e.target.value)}
+          onBlur={(e) => commitZoom(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              commitZoom(e.currentTarget.value);
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              setZoomDraft(null);
+              e.currentTarget.blur();
+            }
+          }}
+          className="w-12 rounded border border-slate-200 bg-white px-1 py-0.5 text-center font-mono text-xs text-slate-700 outline-none focus:border-blue-600"
+        />
+        <select
+          aria-label="Zoom preset"
+          value={ZOOM_PRESETS.includes(zoom) ? String(zoomPercent) : ""}
+          onChange={(e) => {
+            if (e.target.value) onZoomSet(Number(e.target.value) / 100);
+          }}
+          className="w-14 cursor-pointer rounded border border-slate-200 bg-white px-0.5 py-0.5 font-mono text-[11px] text-slate-700 outline-none focus:border-blue-600"
+        >
+          {!ZOOM_PRESETS.includes(zoom) && <option value="">{zoomPercent}%</option>}
+          {ZOOM_PRESETS.map((z) => {
+            const pct = Math.round(z * 100);
+            return (
+              <option key={pct} value={String(pct)}>
+                {pct}%
+              </option>
+            );
+          })}
+        </select>
         <button
           type="button"
           onClick={onZoomIn}
           disabled={!canZoomIn}
-          title="Zoom in"
+          title="Zoom in (Ctrl++)"
           aria-label="Zoom in"
           className={ICON_BTN}
         >

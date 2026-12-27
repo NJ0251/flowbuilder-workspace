@@ -216,8 +216,11 @@ try {
       const s = getComputedStyle(document.querySelector(".page"));
       return s.backgroundColor === "rgb(248, 250, 252)" && s.height === "1600px";
     }));
-  check("about.html omits hidden layer from exported HTML",
-    (await site.getByText("Hidden draft").count()) === 0);
+  check("about.html omits hidden layer and box helper watermark",
+    (await site.getByText("Hidden draft").count()) === 0 &&
+    (await site.getByText("Box / Card — drop elements inside").count()) === 0);
+  check("about.html buttons show pointer cursor",
+    (await site.getByText("Home").evaluate((el) => getComputedStyle(el).cursor)) === "pointer");
   await open("index.html");
   await site.screenshot({ path: path.join(OUTPUT, "exported-site.png") });
   check("no injected script or <b> in export",

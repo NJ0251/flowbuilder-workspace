@@ -1,4 +1,4 @@
-import { getElementStyle, getPageStyle, PAGE_WIDTH, resolveImageSrc, resolveObjectFit } from "./elementStyle";
+import { getElementStyle, getPageStyle, GOOGLE_FONTS_URL, PAGE_WIDTH, resolveImageSrc, resolveObjectFit } from "./elementStyle";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ESCAPES[char]);
@@ -52,7 +52,10 @@ function renderElement(el, routes) {
     return `<a href="${href}" style="${style}"><img src="${escapeHtml(safeSrc)}" alt="${alt}" style="${innerStyle}" /></a>`;
   }
   if (el.type === "button") {
-    return href ? `<a href="${href}" style="${style}">${text}</a>` : `<button type="button" style="${style}">${text}</button>`;
+    const buttonStyle = `${style}; cursor: pointer`;
+    return href
+      ? `<a href="${href}" style="${buttonStyle}">${text}</a>`
+      : `<button type="button" style="${buttonStyle}">${text}</button>`;
   }
   const tag = el.type === "heading" ? "h1" : "p";
   return `<${tag} style="${style}">${href ? `<a href="${href}">${text}</a>` : text}</${tag}>`;
@@ -70,6 +73,7 @@ export function generatePageHtml(siteData, route) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(siteData.projectName)}</title>
+  <link rel="stylesheet" href="${escapeHtml(GOOGLE_FONTS_URL)}">
   <style>
     body { margin: 0; background-color: ${bg}; }
     a { color: inherit; text-decoration: none; }

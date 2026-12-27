@@ -110,14 +110,34 @@ describe("elementStyle", () => {
     });
   });
 
-  it("validates safe image sources", () => {
+  it("validates safe image sources and normalizes Google Drive share URLs", () => {
     assert.equal(resolveImageSrc("https://example.com/a.png"), "https://example.com/a.png");
     assert.equal(resolveImageSrc("//cdn.example.com/a.png"), "https://cdn.example.com/a.png");
     assert.equal(resolveImageSrc("/assets/logo.png"), "/assets/logo.png");
     assert.equal(resolveImageSrc("data:image/png;base64,abc123"), "data:image/png;base64,abc123");
+    assert.equal(
+      resolveImageSrc("https://drive.google.com/file/d/1AbC_dE-123/view?usp=sharing"),
+      "https://drive.google.com/uc?export=view&id=1AbC_dE-123",
+    );
+    assert.equal(
+      resolveImageSrc("https://drive.google.com/open?id=9XyZ_456"),
+      "https://drive.google.com/uc?export=view&id=9XyZ_456",
+    );
     assert.equal(resolveImageSrc("javascript:alert(1)"), null);
     assert.equal(resolveImageSrc("data:text/html,<script>1</script>"), null);
     assert.equal(resolveImageSrc(""), null);
+  });
+
+  it("supports Google Fonts presets, border styles, and auto-default border color", () => {
+    assert.equal(resolveFontFamily("inter"), "'Inter', Arial, sans-serif");
+    assert.equal(resolveFontFamily("playfair"), "'Playfair Display', Georgia, serif");
+    assert.equal(resolveFontFamily("jetbrains-mono"), "'JetBrains Mono', 'Courier New', monospace");
+    const borderedHeading = getElementStyle(sampleEl({ type: "heading", borderWidth: 2, borderStyle: "dashed" }));
+    assert.equal(borderedHeading.border, "2px dashed #111827");
+    const borderedButton = getElementStyle(sampleEl({ type: "button", borderWidth: 2, borderStyle: "dashed" }));
+    assert.equal(borderedButton.border, "2px dashed #555555");
+    const invalidBorderStyle = getElementStyle(sampleEl({ type: "heading", borderWidth: 1, borderStyle: "evil" }));
+    assert.equal(invalidBorderStyle.border, "1px solid #111827");
   });
 
   it("styles box, image, input and divider primitives", () => {
@@ -377,6 +397,24 @@ describe("exportHtml", () => {
       assert.match(html, /opacity: 0\.5/);
       assert.match(html, /box-shadow: 0 10px 25px rgba\(0, 0, 0, 0\.22\)/);
       assert.doesNotMatch(html, /url\(evil\)/);
+    });
+
+    it("includes Google Fonts stylesheet and pointer cursor on exported buttons", () => {
+      const html = generatePageHtml(
+        {
+          projectName: "UX",
+          routes: {
+            "/": [
+              sampleEl({ type: "button", content: "Hover me", linkUrl: "https://example.com" }),
+              sampleEl({ type: "box", x: 10, y: 10, width: 100, height: 80 }),
+            ],
+          },
+        },
+        "/",
+      );
+      assert.match(html, /fonts\.googleapis\.com\/css2\?/);
+      assert.match(html, /cursor: pointer/);
+      assert.doesNotMatch(html, /Box \/ Card — drop elements inside/);
     });
 
     it("omits hidden elements and preserves layer stacking order in exported HTML", () => {

@@ -637,6 +637,74 @@ try {
   check("all 9 category filter pills render",
     (await filterGroup.getByRole("button").count()) === 9);
 
+  // Stage 1 Logic Audit stress tests: NW resize clamping without opposite-edge drift,
+  // 75% zoom integer coords, drag -> immediate inspector edit separate undo steps, cross-route copy/paste
+  await page.goto(`${WEB}/editor/new`);
+  await status("Not saved yet");
+  await button("Box / Card").click();
+  await page.getByLabel("X (px)").fill("200");
+  await page.getByLabel("Y (px)").fill("200");
+  await page.getByLabel("Width (px)", { exact: true }).fill("100");
+  await page.getByLabel("Height (px)").fill("100");
+  const auditBox = canvas.locator('[data-element-id]').first();
+  const nwHandle = page.locator('[data-resize-handle="nw"]');
+  const nwRect = await nwHandle.boundingBox();
+  await page.mouse.move(nwRect.x + nwRect.width / 2, nwRect.y + nwRect.height / 2);
+  await page.mouse.down();
+  // Shrink far past minimum size (20x20)
+  await page.mouse.move(nwRect.x + nwRect.width / 2 + 160, nwRect.y + nwRect.height / 2 + 160, { steps: 5 });
+  await page.mouse.up();
+  const afterNw = await auditBox.evaluate((el) => ({
+    x: parseFloat(el.style.left),
+    y: parseFloat(el.style.top),
+    w: parseFloat(el.style.width),
+    h: parseFloat(el.style.height),
+  }));
+  check("NW resize clamps to min size without drifting bottom-right corner",
+    afterNw.x + afterNw.w === 300 && afterNw.y + afterNw.h === 300 && afterNw.w === 20 && afterNw.h === 20, afterNw);
+
+  // 75% zoom drag produces clean integer coordinates
+  await page.getByLabel("Zoom preset").selectOption("75");
+  await page.getByLabel("Width (px)", { exact: true }).fill("120");
+  await page.getByLabel("Height (px)").fill("80");
+  const zoomedRect = await auditBox.boundingBox();
+  await page.mouse.move(zoomedRect.x + zoomedRect.width / 2, zoomedRect.y + zoomedRect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(zoomedRect.x + zoomedRect.width / 2 + 37, zoomedRect.y + zoomedRect.height / 2 + 23, { steps: 4 });
+  await page.mouse.up();
+  const after75 = await auditBox.evaluate((el) => ({
+    x: parseFloat(el.style.left),
+    y: parseFloat(el.style.top),
+  }));
+  check("dragging at 75% zoom yields clean integer coordinates",
+    Number.isInteger(after75.x) && Number.isInteger(after75.y), after75);
+  await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+
+  // Drag -> immediate inspector input edit must be TWO separate undo steps
+  const posAfterDrag = await auditBox.evaluate((el) => el.style.left);
+  await page.getByLabel("Border radius (px)").fill("24");
+  check("immediate inspector edit applies after drag",
+    (await auditBox.evaluate((el) => el.style.borderRadius)) === "24px");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("first Undo reverts inspector edit while keeping drag position",
+    (await auditBox.evaluate((el) => el.style.borderRadius)) === "8px" &&
+    (await auditBox.evaluate((el) => el.style.left)) === posAfterDrag);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("second Undo reverts the drag separately",
+    (await auditBox.evaluate((el) => el.style.left)) !== posAfterDrag);
+
+  // Cross-route Ctrl+C / Ctrl+V + Undo
+  await auditBox.click();
+  await page.keyboard.press("Control+c");
+  await button("Add page").click();
+  await page.getByLabel("New page path").fill("/dest");
+  await page.keyboard.press("Enter");
+  check("new route /dest starts empty", (await canvas.locator("[data-element-id]").count()) === 0);
+  await page.keyboard.press("Control+v");
+  check("cross-route paste adds copied element to /dest", (await canvas.locator("[data-element-id]").count()) === 1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo reverts cross-route paste cleanly", (await canvas.locator("[data-element-id]").count()) === 0);
+
   // Expired sessions
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const setToken = (value) => page.evaluate((v) => localStorage.setItem("token", v), value);

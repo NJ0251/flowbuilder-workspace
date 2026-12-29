@@ -101,18 +101,23 @@ export default function App() {
   }, []);
 
   const setSiteData = useCallback(
-    (updater, { recordHistory = true } = {}) => {
+    (updater, { recordHistory = true, fromGesture = false } = {}) => {
       const prev = siteDataRef.current;
       const next = typeof updater === "function" ? updater(prev) : updater;
       if (next === prev) return;
 
       const contentChanged = next.routes !== prev.routes || next.pageStyles !== prev.pageStyles;
       if (recordHistory && contentChanged) {
-        if (!inGestureRef.current || !gestureRecordedRef.current) {
+        const shouldCoalesce = fromGesture && inGestureRef.current && gestureRecordedRef.current;
+        if (!shouldCoalesce) {
           const snapshot = { routes: prev.routes, pageStyles: prev.pageStyles };
           const nextPast = [...pastRef.current, snapshot].slice(-MAX_HISTORY);
           replaceHistory(nextPast, []);
-          if (inGestureRef.current) gestureRecordedRef.current = true;
+          if (fromGesture && inGestureRef.current) gestureRecordedRef.current = true;
+          else if (!fromGesture) {
+            inGestureRef.current = false;
+            gestureRecordedRef.current = false;
+          }
         }
       }
 
@@ -149,8 +154,10 @@ export default function App() {
     if (!Object.hasOwn(snapshot.routes, activeRoute)) {
       setActiveRoute("/");
       setSelectedElementId(null);
+    } else if (selectedElementId && !snapshot.routes[activeRoute].some((el) => el.id === selectedElementId)) {
+      setSelectedElementId(null);
     }
-  }, [activeRoute, replaceHistory]);
+  }, [activeRoute, selectedElementId, replaceHistory]);
 
   const redo = useCallback(() => {
     const prevFuture = futureRef.current;
@@ -168,8 +175,10 @@ export default function App() {
     if (!Object.hasOwn(snapshot.routes, activeRoute)) {
       setActiveRoute("/");
       setSelectedElementId(null);
+    } else if (selectedElementId && !snapshot.routes[activeRoute].some((el) => el.id === selectedElementId)) {
+      setSelectedElementId(null);
     }
-  }, [activeRoute, replaceHistory]);
+  }, [activeRoute, selectedElementId, replaceHistory]);
 
   useEffect(() => {
     isMountedRef.current = true;

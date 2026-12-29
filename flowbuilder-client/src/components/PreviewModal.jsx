@@ -54,7 +54,7 @@ export default function PreviewModal({ siteData, initialRoute, onClose }) {
   useEffect(() => {
     const timer = setInterval(() => {
       bindIframeListeners();
-    }, 50);
+    }, 16);
     return () => clearInterval(timer);
   }, [previewRoute, bindIframeListeners]);
 

@@ -35,7 +35,7 @@ function findSnap(rawPos, size, candidates, maxPos) {
     for (const edge of edges) {
       const dist = Math.abs(edge.value - candidate);
       if (dist <= SNAP_THRESHOLD && (!best || dist < best.dist)) {
-        best = { dist, guide: candidate, pos: clamp(Math.round(candidate - edge.offset), 0, maxPos) };
+        best = { dist, guide: Math.round(candidate), pos: clamp(Math.round(candidate - edge.offset), 0, maxPos) };
       }
     }
   }
@@ -112,7 +112,7 @@ export default function Canvas({
   }, [dragInfo.isDragging, resizeInfo.isResizing, onGestureEnd]);
 
   // Skips no-op updates so that a plain click doesn't mark the project as unsaved
-  const updateElement = (id, changes) => {
+  const updateElement = (id, changes, options) => {
     const current = elements.find((el) => el.id === id);
     if (!current || Object.keys(changes).every((key) => current[key] === changes[key])) return;
 
@@ -122,7 +122,7 @@ export default function Canvas({
         ...prev.routes,
         [activeRoute]: prev.routes[activeRoute].map((el) => (el.id === id ? { ...el, ...changes } : el)),
       },
-    }));
+    }), options);
   };
 
   const handleMouseDown = (e, el) => {
@@ -132,6 +132,8 @@ export default function Canvas({
     if (el.locked) return;
     const rect = e.currentTarget.getBoundingClientRect();
     onGestureStart?.();
+    // Ensure fast click-release always closes the gesture even before React commits state
+    window.addEventListener("mouseup", () => onGestureEnd?.(), { once: true });
     setDragInfo({
       isDragging: true,
       id: el.id,
@@ -150,14 +152,15 @@ export default function Canvas({
     if (!node) return;
     const rect = node.getBoundingClientRect();
     onGestureStart?.();
+    window.addEventListener("mouseup", () => onGestureEnd?.(), { once: true });
     setResizeInfo({
       isResizing: true,
       id: el.id,
       handle,
       startClientX: e.clientX,
       startClientY: e.clientY,
-      startX: el.x,
-      startY: el.y,
+      startX: Math.round(el.x),
+      startY: Math.round(el.y),
       startW: Math.round(el.width ?? rect.width / zoom),
       startH: Math.round(el.height ?? rect.height / zoom),
       minW: 20,
@@ -176,34 +179,44 @@ export default function Canvas({
       const changes = {};
 
       if (handle.includes("e")) {
-        changes.width = snapSize(startW + dx, minW, PAGE_WIDTH - startX);
+        changes.width = Math.round(snapSize(startW + dx, minW, PAGE_WIDTH - startX));
       }
       if (handle.includes("w")) {
         const right = startX + startW;
-        const nextX = snap(startX + dx, right - minW);
-        changes.x = nextX;
-        changes.width = right - nextX;
+        if (right <= minW) {
+          changes.x = 0;
+          changes.width = Math.round(right);
+        } else {
+          const nextWidth = Math.round(snapSize(right - (startX + dx), minW, right));
+          changes.width = nextWidth;
+          changes.x = Math.round(right - nextWidth);
+        }
       }
       if (handle.includes("s")) {
         const rawH = startH + dy;
-        changes.height = isDivider
-          ? clamp(Math.round(rawH), minH, pageHeight - startY)
-          : snapSize(rawH, minH, pageHeight - startY);
+        changes.height = Math.round(
+          isDivider
+            ? clamp(Math.round(rawH), minH, pageHeight - startY)
+            : snapSize(rawH, minH, pageHeight - startY),
+        );
       }
       if (handle.includes("n")) {
         const bottom = startY + startH;
-        if (isDivider) {
-          const nextH = clamp(Math.round(startH - dy), minH, bottom);
-          changes.y = bottom - nextH;
+        if (bottom <= minH) {
+          changes.y = 0;
+          changes.height = Math.round(bottom);
+        } else if (isDivider) {
+          const nextH = clamp(Math.round(bottom - (startY + dy)), minH, bottom);
           changes.height = nextH;
+          changes.y = Math.round(bottom - nextH);
         } else {
-          const nextY = snap(startY + dy, bottom - minH);
-          changes.y = nextY;
-          changes.height = bottom - nextY;
+          const nextH = Math.round(snapSize(bottom - (startY + dy), minH, bottom));
+          changes.height = nextH;
+          changes.y = Math.round(bottom - nextH);
         }
       }
 
-      updateElement(id, changes);
+      updateElement(id, changes, { fromGesture: true });
       return;
     }
 
@@ -231,10 +244,14 @@ export default function Canvas({
     const snapY = findSnap(rawY, dragInfo.height, yCandidates, maxY);
 
     setGuides({ x: snapX ? snapX.guide : null, y: snapY ? snapY.guide : null });
-    updateElement(dragInfo.id, {
-      x: snapX ? snapX.pos : snap(rawX, maxX),
-      y: snapY ? snapY.pos : snap(rawY, maxY),
-    });
+    updateElement(
+      dragInfo.id,
+      {
+        x: Math.round(snapX ? snapX.pos : snap(rawX, maxX)),
+        y: Math.round(snapY ? snapY.pos : snap(rawY, maxY)),
+      },
+      { fromGesture: true },
+    );
   };
 
   const stopInteraction = () => {

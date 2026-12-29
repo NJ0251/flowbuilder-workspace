@@ -14,7 +14,8 @@ const app = express();
 
 // 1. Establish Middlewares
 app.use(cors()); // Enables cross-origin requests from our React app port
-app.use(express.json()); // Parses incoming request bodies to JSON objects
+app.use(express.json({ limit: '10mb' })); // Support base64-uploaded images in project payloads
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // 2. Link Database Connect
 connectDB();

@@ -133,6 +133,11 @@ try {
   await field("Shadow").selectOption("md");
   await field("Opacity").fill("85");
   await dragSelected(200, 200);
+  await button("Box / Card").first().click();
+  await field("Opacity").fill("0");
+  await field("Padding (px)").fill("0");
+  await field("Border width (px)").fill("0");
+  await dragSelected(500, 420);
   await button("Image").click();
   await field("Object fit").selectOption("contain");
   await dragSelected(200, 380);
@@ -221,6 +226,13 @@ try {
     (await site.getByText("Box / Card — drop elements inside").count()) === 0);
   check("about.html buttons show pointer cursor",
     (await site.getByText("Home").evaluate((el) => getComputedStyle(el).cursor)) === "pointer");
+  check("about.html preserves opacity: 0, padding: 0, borderWidth: 0",
+    await site.evaluate(() =>
+      [...document.querySelectorAll(".page > div")].some((el) => {
+        const s = getComputedStyle(el);
+        return s.opacity === "0" && s.padding === "0px" && s.borderTopWidth === "0px";
+      }),
+    ));
   await open("index.html");
   await site.screenshot({ path: path.join(OUTPUT, "exported-site.png") });
   check("no injected script or <b> in export",

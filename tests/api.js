@@ -176,6 +176,48 @@ try {
   check("create with invalid pageStyles -> 400", r.status === 400, r);
   await call(`/project/${seededId}`, { token: a.token, method: "DELETE" });
 
+  // Logic audit: large base64 image payload (> 100KB default Express limit) and falsy numeric 0 values
+  const largeBase64 = `data:image/png;base64,${"A".repeat(250 * 1024)}`;
+  const zeroAndLargeRoutes = {
+    "/": [
+      {
+        id: "img_large",
+        type: "image",
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 160,
+        imageUrl: largeBase64,
+        opacity: 0,
+        padding: 0,
+        borderWidth: 0,
+        borderRadius: 0,
+        letterSpacing: 0,
+        content: "",
+        color: "#000000",
+        fontSize: 14,
+        linkUrl: "",
+      },
+    ],
+  };
+  r = await call("/project/create", {
+    token: a.token,
+    body: { projectName: "Large & Zero", routes: zeroAndLargeRoutes },
+  });
+  const largeId = r.data.project?._id;
+  const savedImg = r.data.project?.routes["/"][0];
+  check("save/create accepts >100KB base64 image and preserves falsy 0 values",
+    r.status === 200 &&
+    savedImg?.imageUrl.length === largeBase64.length &&
+    savedImg.x === 0 &&
+    savedImg.y === 0 &&
+    savedImg.opacity === 0 &&
+    savedImg.padding === 0 &&
+    savedImg.borderWidth === 0 &&
+    savedImg.borderRadius === 0 &&
+    savedImg.letterSpacing === 0, { status: r.status, x: savedImg?.x, opacity: savedImg?.opacity });
+  await call(`/project/${largeId}`, { token: a.token, method: "DELETE" });
+
   // Deletion
   r = await call(`/project/${id}`, { method: "DELETE" });
   check("delete: no token -> 401", r.status === 401, r);

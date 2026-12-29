@@ -222,6 +222,41 @@ describe("elementStyle", () => {
     assert.equal(styled.opacity, "0.75");
     assert.equal(styled["box-shadow"], "0 4px 12px rgba(0, 0, 0, 0.16)");
   });
+
+  it("preserves falsy numeric zero values across styles and exported HTML", () => {
+    const zeroEl = sampleEl({
+      type: "box",
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 80,
+      opacity: 0,
+      padding: 0,
+      borderWidth: 0,
+      borderRadius: 0,
+      letterSpacing: 0,
+    });
+    const style = getElementStyle(zeroEl);
+    assert.equal(style.left, "0px");
+    assert.equal(style.top, "0px");
+    assert.equal(style.opacity, "0");
+    assert.equal(style.padding, "0px");
+    assert.equal(style.border, "0px solid #cbd5e1");
+    assert.equal(style["border-radius"], "0px");
+
+    const zeroText = sampleEl({ type: "paragraph", content: "Zero", x: 0, y: 0, opacity: 0, padding: 0, letterSpacing: 0 });
+    const textStyle = getElementStyle(zeroText);
+    assert.equal(textStyle.opacity, "0");
+    assert.equal(textStyle.padding, "0px");
+    assert.equal(textStyle["letter-spacing"], "0px");
+
+    const html = generatePageHtml({ projectName: "Zero", routes: { "/": [zeroEl, zeroText] } }, "/");
+    assert.match(html, /opacity: 0/);
+    assert.match(html, /padding: 0px/);
+    assert.match(html, /border: 0px solid #cbd5e1/);
+    assert.match(html, /border-radius: 0px/);
+    assert.match(html, /letter-spacing: 0px/);
+  });
 });
 
 describe("exportHtml", () => {
